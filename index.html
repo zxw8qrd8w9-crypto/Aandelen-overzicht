@@ -1,0 +1,2716 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Aandelen">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="theme-color" content="#2383e2">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-192.png">
+<!-- Strict Content Security Policy: blokkeert externe scripts, iframes, formulier-acties.
+     Enkel netwerk-aanroepen naar Yahoo Finance en de twee bekende CORS-proxies zijn toegestaan. -->
+<meta http-equiv="Content-Security-Policy" content="
+  default-src 'none';
+  script-src 'self' 'unsafe-inline';
+  style-src 'self' 'unsafe-inline';
+  img-src 'self' data:;
+  connect-src https://query2.finance.yahoo.com https://corsproxy.io https://api.allorigins.win;
+  worker-src 'self';
+  form-action 'none';
+  base-uri 'self';
+  frame-ancestors 'none';
+">
+<title>Aandelen Overzicht</title>
+<style>
+  :root {
+    --bg: #ffffff;
+    --bg-soft: #f7f7f5;
+    --bg-hover: #efefed;
+    --border: #e6e6e3;
+    --text: #2f3437;
+    --text-soft: #6b6b6b;
+    --text-faint: #9b9a97;
+    --accent: #2383e2;
+    --accent-soft: #ddebf1;
+    --star: #f5b342;
+    --star-empty: #e1e1de;
+    --good: #0f9d58;
+    --bad: #d93025;
+    --neutral: #5f6368;
+    --shadow: 0 1px 2px rgba(15, 15, 15, 0.05), 0 4px 12px rgba(15, 15, 15, 0.04);
+    --radius: 8px;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    line-height: 1.5;
+    font-size: 14px;
+  }
+  .layout {
+    display: grid;
+    grid-template-columns: 260px 1fr;
+    min-height: 100vh;
+  }
+  /* Sidebar */
+  .sidebar {
+    background: var(--bg-soft);
+    border-right: 1px solid var(--border);
+    padding: 20px 12px;
+    position: sticky;
+    top: 0;
+    height: 100vh;
+    overflow-y: auto;
+  }
+  .sidebar h2 {
+    font-size: 11px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--text-faint);
+    margin: 12px 8px 6px;
+  }
+  .nav-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 6px 10px;
+    border-radius: 6px;
+    cursor: pointer;
+    font-size: 14px;
+    color: var(--text);
+    transition: background 0.1s;
+    margin: 1px 0;
+  }
+  .nav-item:hover { background: var(--bg-hover); }
+  .nav-item.active { background: var(--accent-soft); color: var(--accent); font-weight: 500; }
+  .nav-item .count {
+    font-size: 12px;
+    color: var(--text-faint);
+    background: rgba(0,0,0,0.04);
+    padding: 1px 7px;
+    border-radius: 10px;
+  }
+  .nav-item.active .count { background: rgba(35, 131, 226, 0.15); color: var(--accent); }
+  .sidebar-emoji {
+    margin-right: 8px;
+    font-size: 14px;
+    width: 18px;
+    display: inline-block;
+    text-align: center;
+  }
+  /* Main */
+  main {
+    padding: 40px 60px 80px;
+    max-width: 1200px;
+  }
+  .header h1 {
+    font-size: 32px;
+    font-weight: 700;
+    margin: 0 0 4px;
+    letter-spacing: -0.02em;
+  }
+  .header .subtitle {
+    color: var(--text-soft);
+    font-size: 14px;
+  }
+  /* Toolbar */
+  .toolbar {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    margin: 20px 0 28px;
+    flex-wrap: wrap;
+  }
+  .search {
+    flex: 1;
+    min-width: 200px;
+    padding: 7px 12px;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    font-size: 14px;
+    background: var(--bg);
+    transition: border 0.1s;
+  }
+  .search:focus { outline: none; border-color: var(--accent); }
+  .btn {
+    padding: 7px 14px;
+    border: none;
+    border-radius: 6px;
+    background: var(--accent);
+    color: white;
+    font-size: 14px;
+    font-weight: 500;
+    cursor: pointer;
+    transition: opacity 0.1s;
+  }
+  .btn:hover { opacity: 0.9; }
+  .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+  .btn-secondary {
+    background: var(--bg);
+    color: var(--text);
+    border: 1px solid var(--border);
+  }
+  .btn-secondary:hover { background: var(--bg-soft); }
+  .btn-ghost {
+    background: transparent;
+    color: var(--accent);
+    border: 1px dashed var(--accent);
+  }
+  .btn-ghost:hover { background: var(--accent-soft); }
+  /* Sector group */
+  .sector-group { margin-bottom: 36px; }
+  .sector-header {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 14px;
+    padding-bottom: 8px;
+    border-bottom: 1px solid var(--border);
+  }
+  .sector-emoji { font-size: 22px; }
+  .sector-title { font-size: 18px; font-weight: 600; margin: 0; flex: 1; }
+  .sector-count { color: var(--text-faint); font-size: 13px; }
+  /* Cards grid */
+  .cards {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+    gap: 10px;
+  }
+  .card {
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 12px 14px;
+    transition: box-shadow 0.15s, border-color 0.15s, transform 0.05s;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    cursor: pointer;
+    user-select: none;
+  }
+  .card:hover {
+    box-shadow: var(--shadow);
+    border-color: var(--accent);
+  }
+  .card:active { transform: scale(0.99); }
+  .card-main {
+    flex: 1;
+    min-width: 0;
+  }
+  .card-name {
+    font-weight: 600;
+    font-size: 14.5px;
+    margin: 0;
+    line-height: 1.25;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .card-ticker {
+    color: var(--text-faint);
+    font-size: 11.5px;
+    font-family: ui-monospace, "SF Mono", Menlo, monospace;
+    margin-top: 1px;
+  }
+  .card-chevron {
+    color: var(--text-faint);
+    font-size: 18px;
+    line-height: 1;
+    flex-shrink: 0;
+  }
+  .stars { display: inline-flex; gap: 1px; cursor: pointer; user-select: none; }
+  .star { color: var(--star-empty); font-size: 16px; transition: color 0.1s; }
+  .star.filled { color: var(--star); }
+  .field { font-size: 13px; }
+  .field-label {
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--text-faint);
+    font-weight: 600;
+    margin-bottom: 2px;
+  }
+  .field-value {
+    color: var(--text);
+    line-height: 1.45;
+    word-wrap: break-word;
+    white-space: pre-wrap;
+  }
+  .field-value:empty::before {
+    content: "—";
+    color: var(--text-faint);
+  }
+  .field-value[contenteditable="true"]:empty::before {
+    content: "Klik om in te vullen…";
+    color: var(--text-faint);
+    font-style: italic;
+  }
+  .field-value[contenteditable="true"]:focus {
+    outline: 2px solid var(--accent-soft);
+    border-radius: 4px;
+    padding: 2px 4px;
+    margin: -2px -4px;
+  }
+  .strategy-section {
+    background: #fff8e7;
+    border-left: 3px solid #f5b342;
+    border-radius: 6px;
+    padding: 8px 12px;
+  }
+  .strategy-section .field-label { color: #c08a1f; }
+  .ai-section {
+    background: linear-gradient(135deg, #f5f3ff 0%, #ede9fe 100%);
+    border-radius: 6px;
+    padding: 10px 12px;
+    border-left: 3px solid #8b5cf6;
+  }
+  .ai-section .field-label { color: #7c3aed; }
+  .bull-section {
+    background: #ecfdf5;
+    border-left: 3px solid #10b981;
+    border-radius: 6px;
+    padding: 8px 12px;
+  }
+  .bull-section .field-label { color: #047857; }
+  .bear-section {
+    background: #fef2f2;
+    border-left: 3px solid #ef4444;
+    border-radius: 6px;
+    padding: 8px 12px;
+  }
+  .bear-section .field-label { color: #b91c1c; }
+  .own-section {
+    background: #eff6ff;
+    border-left: 3px solid #3b82f6;
+    border-radius: 6px;
+    padding: 8px 12px;
+  }
+  .own-section .field-label { color: #1d4ed8; }
+  .bull-bear-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+  @media (max-width: 600px) {
+    .bull-bear-grid { grid-template-columns: 1fr; }
+  }
+  /* Financial grid */
+  .fin-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 6px 14px;
+    background: var(--bg-soft);
+    padding: 10px 12px;
+    border-radius: 6px;
+    font-size: 12.5px;
+  }
+  .fin-cell {
+    display: flex;
+    justify-content: space-between;
+    border-bottom: 1px dotted #d8d8d4;
+    padding-bottom: 3px;
+  }
+  .fin-cell:nth-last-child(-n+2) { border-bottom: none; padding-bottom: 0; }
+  .fin-label { color: var(--text-soft); }
+  .fin-value { font-weight: 600; color: var(--text); }
+  .fin-value.empty { color: var(--text-faint); font-weight: 400; }
+  .card-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 6px;
+    margin-top: auto;
+    padding-top: 6px;
+    border-top: 1px solid var(--bg-soft);
+  }
+  .icon-btn {
+    background: none;
+    border: none;
+    cursor: pointer;
+    padding: 4px 8px;
+    border-radius: 4px;
+    color: var(--text-faint);
+    font-size: 12px;
+    transition: background 0.1s;
+  }
+  .icon-btn:hover { background: var(--bg-hover); color: var(--text); }
+  .icon-btn.delete:hover { color: #e03e3e; }
+  /* Empty state */
+  .empty-state {
+    text-align: center;
+    padding: 60px 20px;
+    color: var(--text-faint);
+  }
+  .empty-state h3 { font-size: 18px; color: var(--text-soft); margin: 0 0 6px; }
+  /* Modal */
+  .modal-backdrop {
+    display: none;
+    position: fixed;
+    inset: 0;
+    background: rgba(15, 15, 15, 0.4);
+    align-items: center;
+    justify-content: center;
+    z-index: 100;
+    padding: 20px;
+  }
+  .modal-backdrop.open { display: flex; }
+  .modal {
+    background: var(--bg);
+    border-radius: 10px;
+    width: 560px;
+    max-width: 100%;
+    max-height: 90vh;
+    overflow-y: auto;
+    padding: 24px;
+    box-shadow: 0 20px 60px rgba(0,0,0,0.2);
+  }
+  .modal h3 { margin: 0 0 16px; font-size: 18px; }
+  .modal label {
+    display: block;
+    margin: 12px 0 4px;
+    font-size: 12px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--text-soft);
+  }
+  .modal input, .modal select, .modal textarea {
+    width: 100%;
+    padding: 8px 10px;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    font-size: 14px;
+    font-family: inherit;
+    background: var(--bg);
+  }
+  .modal textarea { resize: vertical; min-height: 60px; }
+  .modal input:focus, .modal select:focus, .modal textarea:focus {
+    outline: none;
+    border-color: var(--accent);
+  }
+  .modal-row { display: flex; gap: 10px; }
+  .modal-row > * { flex: 1; }
+  .fin-inputs {
+    display: grid;
+    grid-template-columns: 1fr 1fr 1fr;
+    gap: 8px;
+  }
+  .fin-inputs > div label { margin-top: 4px; }
+  .modal-actions {
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
+    margin-top: 20px;
+    flex-wrap: wrap;
+  }
+  .modal-actions-right { display: flex; gap: 8px; }
+  .star-picker {
+    display: inline-flex;
+    gap: 4px;
+    font-size: 22px;
+    cursor: pointer;
+    margin-top: 4px;
+  }
+  .star-picker .star { font-size: 22px; }
+  .autofill-bar {
+    background: var(--bg-soft);
+    border: 1px dashed var(--border);
+    padding: 12px;
+    border-radius: 6px;
+    margin: 10px 0 4px;
+  }
+  .autofill-bar .row { display: flex; gap: 8px; flex-wrap: wrap; }
+  .autofill-bar .row > * { flex: 1; min-width: 100px; }
+  .autofill-status {
+    font-size: 12px;
+    color: var(--text-soft);
+    margin-top: 8px;
+    min-height: 16px;
+  }
+  .autofill-status.error { color: var(--bad); }
+  .autofill-status.success { color: var(--good); }
+  details.json-import {
+    margin-top: 12px;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 8px 12px;
+  }
+  details.json-import summary {
+    cursor: pointer;
+    font-size: 13px;
+    color: var(--text-soft);
+    padding: 2px 0;
+  }
+  /* Detail view (full-screen overlay) */
+  .detail-view {
+    position: fixed;
+    inset: 0;
+    background: var(--bg);
+    z-index: 50;
+    overflow-y: auto;
+    padding: 24px 40px 80px;
+    display: none;
+  }
+  .detail-view.open { display: block; }
+  .detail-toolbar {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 24px;
+    padding-bottom: 16px;
+    border-bottom: 1px solid var(--border);
+    flex-wrap: wrap;
+    position: sticky;
+    top: 0;
+    background: var(--bg);
+    padding-top: 12px;
+    z-index: 5;
+  }
+  .detail-back {
+    background: var(--bg-soft);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 8px 14px;
+    cursor: pointer;
+    font-size: 14px;
+    color: var(--text);
+  }
+  .detail-back:hover { background: var(--bg-hover); }
+  .detail-title-wrap { flex: 1; min-width: 200px; }
+  .detail-title-wrap h2 {
+    margin: 0;
+    font-size: 24px;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+  }
+  .detail-title-wrap .ticker {
+    color: var(--text-faint);
+    font-size: 13px;
+    font-family: ui-monospace, "SF Mono", Menlo, monospace;
+    margin-top: 2px;
+  }
+  .detail-body {
+    max-width: 900px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+  .detail-body .field-value {
+    font-size: 14px;
+    line-height: 1.55;
+  }
+  @media (max-width: 800px) {
+    .detail-view { padding: 16px 16px 60px; }
+    .detail-title-wrap h2 { font-size: 20px; }
+  }
+  /* Save indicator */
+  .save-indicator {
+    position: fixed;
+    bottom: 20px;
+    right: 20px;
+    background: var(--text);
+    color: white;
+    padding: 8px 14px;
+    border-radius: 6px;
+    font-size: 13px;
+    opacity: 0;
+    transform: translateY(10px);
+    transition: opacity 0.2s, transform 0.2s;
+    pointer-events: none;
+    z-index: 200;
+  }
+  .save-indicator.show { opacity: 1; transform: translateY(0); }
+  /* Mobile menu toggle */
+  .menu-toggle {
+    display: none;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 8px 12px;
+    font-size: 14px;
+    cursor: pointer;
+    margin-bottom: 12px;
+  }
+  /* Sync banner */
+  .sync-status {
+    font-size: 11px;
+    color: var(--text-faint);
+    padding: 4px 10px;
+    margin-top: 4px;
+  }
+  .sync-status.dirty { color: var(--bad); }
+  .sync-status.ok { color: var(--good); }
+  /* Buckets */
+  .bucket-row { position: relative; }
+  .bucket-row .bucket-actions {
+    position: absolute;
+    right: 36px;
+    top: 50%;
+    transform: translateY(-50%);
+    display: none;
+    gap: 2px;
+  }
+  .bucket-row:hover .bucket-actions { display: flex; }
+  .bucket-row .bucket-actions button {
+    background: transparent;
+    border: none;
+    cursor: pointer;
+    font-size: 13px;
+    line-height: 1;
+    padding: 2px 4px;
+    border-radius: 4px;
+    color: var(--text-soft);
+  }
+  .bucket-row .bucket-actions button:hover { background: rgba(0,0,0,0.06); color: var(--text); }
+  .bucket-add-btn {
+    display: flex;
+    align-items: center;
+    padding: 6px 10px;
+    border-radius: 6px;
+    cursor: pointer;
+    font-size: 13px;
+    color: var(--text-soft);
+    margin: 4px 0;
+    border: 1px dashed var(--border);
+    background: transparent;
+    width: 100%;
+    text-align: left;
+  }
+  .bucket-add-btn:hover { background: var(--bg-hover); color: var(--text); }
+  .bucket-empty-hint {
+    font-size: 12px;
+    color: var(--text-faint);
+    padding: 4px 10px 8px;
+    line-height: 1.4;
+  }
+  /* Bucket chips (in detail view) */
+  .bucket-strip {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    align-items: center;
+    margin: 0 0 16px 0;
+    padding: 10px 14px;
+    background: var(--bg-soft);
+    border-radius: var(--radius);
+    border: 1px solid var(--border);
+  }
+  .bucket-strip-label {
+    font-size: 11px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--text-faint);
+    margin-right: 4px;
+  }
+  .bucket-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    background: var(--accent-soft);
+    color: var(--accent);
+    padding: 3px 8px 3px 10px;
+    border-radius: 12px;
+    font-size: 12px;
+    font-weight: 500;
+  }
+  .bucket-chip .chip-x {
+    cursor: pointer;
+    opacity: 0.6;
+    font-weight: 700;
+    padding: 0 2px;
+  }
+  .bucket-chip .chip-x:hover { opacity: 1; }
+  .bucket-chip-add {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    background: transparent;
+    color: var(--text-soft);
+    padding: 3px 10px;
+    border-radius: 12px;
+    font-size: 12px;
+    border: 1px dashed var(--border);
+    cursor: pointer;
+  }
+  .bucket-chip-add:hover { background: var(--bg-hover); color: var(--text); }
+  /* Modal: bucket multi-select */
+  .bucket-multiselect {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    padding: 8px;
+    background: var(--bg-soft);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    min-height: 40px;
+  }
+  .bucket-multiselect .pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 4px 10px;
+    border-radius: 14px;
+    font-size: 12px;
+    cursor: pointer;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    color: var(--text-soft);
+    user-select: none;
+  }
+  .bucket-multiselect .pill.active {
+    background: var(--accent-soft);
+    color: var(--accent);
+    border-color: var(--accent);
+    font-weight: 500;
+  }
+  .bucket-multiselect .empty-hint {
+    font-size: 12px;
+    color: var(--text-faint);
+    padding: 4px 6px;
+  }
+  /* Bucket popup (small floating menu in detail view) */
+  .bucket-popup {
+    position: absolute;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    box-shadow: var(--shadow);
+    padding: 6px;
+    z-index: 150;
+    min-width: 200px;
+    max-height: 280px;
+    overflow-y: auto;
+  }
+  .bucket-popup .pop-item {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 10px;
+    border-radius: 4px;
+    cursor: pointer;
+    font-size: 13px;
+  }
+  .bucket-popup .pop-item:hover { background: var(--bg-hover); }
+  .bucket-popup .pop-item input[type=checkbox] { margin: 0; }
+  .bucket-popup .pop-divider { height: 1px; background: var(--border); margin: 4px 0; }
+  .bucket-popup .pop-new-form {
+    display: flex;
+    gap: 4px;
+    padding: 6px;
+  }
+  .bucket-popup .pop-new-form input {
+    flex: 1;
+    padding: 5px 8px;
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    font-size: 13px;
+  }
+  .bucket-popup .pop-new-form button {
+    padding: 5px 10px;
+    border: 1px solid var(--accent);
+    background: var(--accent);
+    color: white;
+    border-radius: 4px;
+    cursor: pointer;
+    font-size: 13px;
+  }
+  /* Bucket editor (create / rename) */
+  .emoji-grid {
+    display: grid;
+    grid-template-columns: repeat(10, 1fr);
+    gap: 4px;
+    padding: 8px;
+    background: var(--bg-soft);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    max-height: 200px;
+    overflow-y: auto;
+  }
+  .emoji-grid .emoji-cell {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    height: 32px;
+    font-size: 18px;
+    cursor: pointer;
+    border-radius: 4px;
+    user-select: none;
+    transition: background 0.1s;
+  }
+  .emoji-grid .emoji-cell:hover { background: var(--bg-hover); }
+  .emoji-grid .emoji-cell.selected {
+    background: var(--accent-soft);
+    box-shadow: inset 0 0 0 2px var(--accent);
+  }
+  /* Stock-picker modal (bulk-add to bucket) */
+  .picker-list {
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    max-height: 360px;
+    overflow-y: auto;
+    background: var(--bg);
+  }
+  .picker-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 12px;
+    border-bottom: 1px solid var(--border);
+    cursor: pointer;
+    user-select: none;
+  }
+  .picker-row:last-child { border-bottom: none; }
+  .picker-row:hover { background: var(--bg-soft); }
+  .picker-row.selected { background: var(--accent-soft); }
+  .picker-row.already-in {
+    opacity: 0.55;
+    cursor: default;
+  }
+  .picker-row.already-in:hover { background: var(--bg); }
+  .picker-row input[type=checkbox] { margin: 0; transform: scale(1.05); }
+  .picker-row .picker-name { flex: 1; font-weight: 500; font-size: 14px; }
+  .picker-row .picker-ticker { color: var(--text-soft); font-size: 12px; min-width: 60px; }
+  .picker-row .picker-sector { color: var(--text-faint); font-size: 11px; }
+  .picker-row .picker-stars { color: var(--star); font-size: 12px; min-width: 38px; text-align: right; }
+  .picker-row .picker-tag {
+    font-size: 10px;
+    color: var(--text-faint);
+    padding: 1px 6px;
+    border-radius: 8px;
+    background: var(--bg-soft);
+    border: 1px solid var(--border);
+  }
+  .picker-empty {
+    padding: 24px;
+    text-align: center;
+    color: var(--text-faint);
+    font-size: 13px;
+  }
+  .picker-summary {
+    font-size: 12px;
+    color: var(--text-soft);
+    padding: 6px 0 12px;
+  }
+  /* Responsive */
+  @media (max-width: 800px) {
+    .layout { grid-template-columns: 1fr; }
+    .sidebar {
+      position: static;
+      height: auto;
+      max-height: none;
+    }
+    .sidebar.collapsed {
+      display: none;
+    }
+    main { padding: 20px 16px 60px; }
+    .header h1 { font-size: 24px; }
+    .menu-toggle { display: inline-block; }
+    .fin-inputs { grid-template-columns: 1fr 1fr; }
+    .cards { grid-template-columns: 1fr; }
+    .modal { padding: 18px; border-radius: 8px; }
+    .modal-row { flex-direction: column; gap: 0; }
+    .modal-actions { flex-direction: column; align-items: stretch; }
+    .modal-actions-right { display: flex; gap: 8px; }
+    .modal-actions-right .btn { flex: 1; padding: 12px; }
+    .toolbar .btn { padding: 10px 14px; }
+    .search { padding: 10px 12px; }
+  }
+</style>
+<script>
+  // Service Worker registratie (voor PWA / offline support)
+  if ('serviceWorker' in navigator) {
+    window.addEventListener('load', () => {
+      navigator.serviceWorker.register('./sw.js').catch(() => {});
+    });
+  }
+</script>
+</head>
+<body>
+<div class="layout">
+  <aside class="sidebar">
+    <h2>Filter op sterren</h2>
+    <div id="starFilter">
+      <div class="nav-item" data-stars="all"><span><span class="sidebar-emoji">📋</span>Alle aandelen</span><span class="count" id="count-all">0</span></div>
+      <div class="nav-item" data-stars="3"><span><span class="sidebar-emoji">⭐</span>3 sterren</span><span class="count" id="count-3">0</span></div>
+      <div class="nav-item" data-stars="2"><span><span class="sidebar-emoji">⭐</span>2 sterren</span><span class="count" id="count-2">0</span></div>
+      <div class="nav-item" data-stars="1"><span><span class="sidebar-emoji">⭐</span>1 ster</span><span class="count" id="count-1">0</span></div>
+      <div class="nav-item" data-stars="0"><span><span class="sidebar-emoji">○</span>Geen sterren</span><span class="count" id="count-0">0</span></div>
+    </div>
+    <h2 style="margin-top:24px;">GICS Sectoren</h2>
+    <div id="sectorFilter"></div>
+    <h2 style="margin-top:24px;">Buckets <span style="text-transform:none; font-weight:400; color:var(--text-faint);">(scenario's)</span></h2>
+    <div id="bucketFilter"></div>
+    <button type="button" class="bucket-add-btn" id="bucketAddBtn">＋ Nieuwe bucket</button>
+    <h2 style="margin-top:24px;">Cloud sync</h2>
+    <div class="nav-item" id="syncConnectBtn" title="Verbind met JSON-bestand in iCloud Drive / OneDrive (alleen Chrome/Edge desktop)"><span><span class="sidebar-emoji">🔗</span>Verbind cloud-bestand</span></div>
+    <div class="nav-item" id="syncLoadBtn"><span><span class="sidebar-emoji">⬇️</span>Laad uit cloud</span></div>
+    <div class="nav-item" id="syncSaveBtn"><span><span class="sidebar-emoji">☁️</span>Sla op naar cloud</span></div>
+    <div class="sync-status" id="syncStatus">Niet verbonden</div>
+
+    <h2 style="margin-top:24px;">Acties</h2>
+    <div class="nav-item" id="exportBtn"><span><span class="sidebar-emoji">⬇️</span>Exporteer JSON</span></div>
+    <div class="nav-item" id="importBtn"><span><span class="sidebar-emoji">⬆️</span>Importeer JSON</span></div>
+    <input type="file" id="importFile" accept=".json" style="display:none;">
+    <input type="file" id="syncLoadFile" accept=".json" style="display:none;">
+  </aside>
+
+  <main>
+    <button class="menu-toggle" id="menuToggle">☰ Menu / Filters</button>
+    <div class="header">
+      <h1>📈 Aandelen Overzicht</h1>
+      <div class="subtitle">Mijn watchlist met analyses, georganiseerd per GICS sector</div>
+    </div>
+
+    <div class="toolbar">
+      <input type="text" class="search" id="search" placeholder="Zoek op naam, ticker of beschrijving…">
+      <button class="btn btn-secondary" id="addNewBtn" style="display:none;">+ Nieuw aandeel</button>
+      <button class="btn" id="addBtn">+ Voeg aandeel toe</button>
+    </div>
+
+    <div id="content"></div>
+    <div id="emptyState" class="empty-state" style="display:none;">
+      <h3>Nog geen aandelen toegevoegd</h3>
+      <p>Klik op <strong>+ Voeg aandeel toe</strong> om te beginnen.</p>
+    </div>
+  </main>
+</div>
+
+<!-- Detail View (full-screen overlay) -->
+<div class="detail-view" id="detailView"></div>
+
+<!-- Add/Edit Modal -->
+<div class="modal-backdrop" id="modal">
+  <div class="modal">
+    <h3 id="modalTitle">Aandeel toevoegen</h3>
+
+    <div class="modal-row">
+      <div>
+        <label>Bedrijfsnaam *</label>
+        <input type="text" id="m-name" placeholder="bv. ASML Holding">
+      </div>
+      <div>
+        <label>Ticker</label>
+        <input type="text" id="m-ticker" placeholder="bv. ASML">
+      </div>
+    </div>
+
+    <label>GICS Sector *</label>
+    <select id="m-sector"></select>
+
+    <!-- Auto-fill bar -->
+    <div class="autofill-bar">
+      <div style="font-size:12px; font-weight:600; text-transform:uppercase; letter-spacing:0.04em; color:var(--text-soft); margin-bottom:6px;">
+        🪄 Auto-fill velden hieronder
+      </div>
+      <div class="row">
+        <button type="button" class="btn btn-secondary" id="autofillYahoo">📊 Haal financials op (Yahoo)</button>
+        <button type="button" class="btn btn-ghost" id="autofillClaude">🤖 Vraag Claude (kopieer prompt)</button>
+      </div>
+      <div class="autofill-status" id="autofillStatus"></div>
+
+      <details class="json-import">
+        <summary>📥 Plak JSON-snippet van Claude hier</summary>
+        <textarea id="m-jsonPaste" placeholder='Plak hier de JSON die Claude je geeft (bv. {"description":"...", "strategy":"...", "peRatio":25.3, ...})' style="margin-top:8px;"></textarea>
+        <button type="button" class="btn btn-secondary" id="applyJson" style="margin-top:8px;">Toepassen op velden</button>
+      </details>
+    </div>
+
+    <label>Wat doet het bedrijf? (korte beschrijving)</label>
+    <textarea id="m-description" placeholder="Wat doen ze juist? Producten, diensten, eindklanten…"></textarea>
+
+    <label>Strategie</label>
+    <textarea id="m-strategy" placeholder="Hoe ziet de bedrijfsstrategie eruit? Groei via M&A, R&D-intensief, kostenleider, …"></textarea>
+
+    <label style="margin-top:16px;">Financiële data</label>
+    <div class="fin-inputs">
+      <div>
+        <label>Net debt / EBITDA</label>
+        <input type="text" id="m-debtRatio" placeholder="bv. 1.8x">
+      </div>
+      <div>
+        <label>ROIC</label>
+        <input type="text" id="m-roic" placeholder="bv. 12%">
+      </div>
+      <div>
+        <label>Netto marge</label>
+        <input type="text" id="m-netMargin" placeholder="bv. 18%">
+      </div>
+      <div>
+        <label>FCF yield</label>
+        <input type="text" id="m-fcfYield" placeholder="bv. 4.2%">
+      </div>
+      <div>
+        <label>Forward P/E (FY+1)</label>
+        <input type="text" id="m-peRatio" placeholder="bv. 22.4 (FY+1 estimate)">
+      </div>
+      <div>
+        <label>Winstgroei (3y)</label>
+        <input type="text" id="m-profitGrowth3y" placeholder="bv. +15% CAGR">
+      </div>
+    </div>
+
+    <label>🐂 Bull case (3 positieve punten — wordt door AI ingevuld)</label>
+    <textarea id="m-bullCase" placeholder="3 positieve punten (1 punt per regel of als opsomming)…"></textarea>
+
+    <label>🐻 Bear case (3 negatieve punten — wordt door AI ingevuld)</label>
+    <textarea id="m-bearCase" placeholder="3 negatieve punten (1 punt per regel of als opsomming)…"></textarea>
+
+    <label>📝 Eigen casus</label>
+    <textarea id="m-ownCase" placeholder="Jouw eigen investment case — waarom volg jij dit aandeel?"></textarea>
+
+    <label>📈 Eigen historische trend in beweging</label>
+    <textarea id="m-ownTrend" placeholder="Welke historische trend zie jij in beweging die dit aandeel raakt?"></textarea>
+
+    <label>🤖 AI-analyse (samenvatting mening — wordt door AI ingevuld)</label>
+    <textarea id="m-ai" placeholder="Korte samenvatting van Claude's mening op basis van bull/bear case…" style="min-height: 80px;"></textarea>
+
+    <label>📦 Buckets <span style="font-weight:400; color:var(--text-soft); font-size:12px;">(klik om toe te voegen / verwijderen)</span></label>
+    <div class="bucket-multiselect" id="m-buckets"></div>
+    <div style="display:flex; gap:6px; margin-top:6px;">
+      <input type="text" id="m-bucketNewName" placeholder="Nieuwe bucket-naam (bv. Olieschok 2026)" style="flex:1;">
+      <button type="button" class="btn btn-secondary" id="m-bucketNewBtn">＋ Maak bucket</button>
+    </div>
+
+    <label>Sterren</label>
+    <div class="star-picker" id="m-stars">
+      <span class="star" data-val="1">★</span>
+      <span class="star" data-val="2">★</span>
+      <span class="star" data-val="3">★</span>
+    </div>
+
+    <div class="modal-actions">
+      <div></div>
+      <div class="modal-actions-right">
+        <button class="btn btn-secondary" id="cancelBtn">Annuleer</button>
+        <button class="btn" id="saveBtn">Opslaan</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Bucket editor modal (create / rename + emoji picker) -->
+<div class="modal-backdrop" id="bucketEditorModal">
+  <div class="modal" style="max-width: 460px;">
+    <h3 id="bucketEditorTitle">Nieuwe bucket</h3>
+    <label>Naam *</label>
+    <input type="text" id="be-name" placeholder="bv. Olieschok 2026" autocomplete="off">
+    <label style="margin-top:14px;">Icoon</label>
+    <div class="emoji-grid" id="be-emojiGrid"></div>
+    <div style="font-size:12px; color:var(--text-faint); margin-top:6px;">Geselecteerd: <span id="be-currentEmoji" style="font-size:16px;">📦</span></div>
+    <div class="modal-actions" style="margin-top:18px;">
+      <div></div>
+      <div class="modal-actions-right">
+        <button class="btn btn-secondary" id="be-cancelBtn">Annuleer</button>
+        <button class="btn" id="be-saveBtn">Opslaan</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Stock picker modal (bulk-add bestaande aandelen aan een bucket) -->
+<div class="modal-backdrop" id="stockPickerModal">
+  <div class="modal" style="max-width: 600px;">
+    <h3 id="sp-title">Aandelen aan bucket toevoegen</h3>
+    <div class="picker-summary" id="sp-summary"></div>
+    <input type="text" id="sp-search" placeholder="Zoek op naam of ticker…" autocomplete="off">
+    <div style="display:flex; gap:6px; align-items:center; margin-top:8px; font-size:12px;">
+      <button type="button" class="btn btn-ghost" id="sp-selectAll" style="padding:4px 10px; font-size:12px;">Selecteer alles</button>
+      <button type="button" class="btn btn-ghost" id="sp-clearSel" style="padding:4px 10px; font-size:12px;">Wis selectie</button>
+      <span style="margin-left:auto; color:var(--text-soft);" id="sp-count">0 geselecteerd</span>
+    </div>
+    <div class="picker-list" id="sp-list" style="margin-top:10px;"></div>
+    <div class="modal-actions" style="margin-top:14px;">
+      <div></div>
+      <div class="modal-actions-right">
+        <button class="btn btn-secondary" id="sp-cancelBtn">Annuleer</button>
+        <button class="btn" id="sp-saveBtn">Toevoegen aan bucket</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="save-indicator" id="saveIndicator">✓ Opgeslagen</div>
+
+<script>
+// ============================================================
+// GICS SECTOREN
+// ============================================================
+const SECTORS = [
+  { id: "energy",       name: "Energie",                          emoji: "⛽" },
+  { id: "materials",    name: "Basismaterialen",                  emoji: "⛏️" },
+  { id: "industrials",  name: "Industrie",                        emoji: "🏭" },
+  { id: "discretionary",name: "Cyclische consumentengoederen",    emoji: "🛍️" },
+  { id: "staples",      name: "Defensieve consumentengoederen",   emoji: "🥫" },
+  { id: "healthcare",   name: "Gezondheidszorg",                  emoji: "🏥" },
+  { id: "financials",   name: "Financiële sector",                emoji: "🏦" },
+  { id: "tech",         name: "Informatietechnologie",            emoji: "💻" },
+  { id: "communication",name: "Communicatiediensten",             emoji: "📡" },
+  { id: "utilities",    name: "Nutsvoorzieningen",                emoji: "💡" },
+  { id: "realestate",   name: "Vastgoed",                         emoji: "🏢" }
+];
+
+// ============================================================
+// DATA — plaintext localStorage + cloud sync via JSON file
+// ============================================================
+const STORAGE_KEY = "aandelen-overzicht-v3";
+const BUCKETS_KEY = "aandelen-buckets-v1";    // aparte sleutel — losstaand van stocks
+const LEGACY_KEYS = ["aandelen-overzicht-v2", "aandelen-overzicht-v1"];
+const STORAGE_KEY_ENC_OLD = "aandelen-overzicht-enc-v1";  // wordt eenmalig opgeruimd
+
+// ====== STOCK SCHEMA ======================================================
+// Lijst van alle velden die op dit moment door het dashboard worden gebruikt,
+// met hun default-waarde bij ontbrekende data.
+//
+// FORWARD-COMPAT REGEL: voeg hier nieuwe velden toe zonder iets te verwijderen.
+//   - migrateStock() vult ontbrekende velden aan met defaults — bestaande
+//     data blijft volledig behouden.
+//   - saveModal/Object.assign merge'en nieuwe waarden over de bestaande
+//     stock heen, dus onbekende velden in opgeslagen objecten verdwijnen
+//     NOOIT. Verwijder dus nooit een veld uit het schema zonder bewuste
+//     migratie. Hernoem ook nooit een veld zonder migratie-stap.
+const STOCK_SCHEMA = {
+  // identiteit
+  id: '',
+  name: '',
+  ticker: '',
+  sector: 'tech',
+  stars: 0,
+  // beschrijving
+  description: '',
+  strategy: '',
+  // financiële data
+  debtRatio: '',         // Net Debt / EBITDA
+  roic: '',
+  netMargin: '',
+  fcfYield: '',
+  peRatio: '',           // Forward P/E (FY+1)
+  profitGrowth3y: '',
+  // analyse-velden
+  bullCase: '',
+  bearCase: '',
+  ownCase: '',
+  ownTrend: '',
+  aiAnalysis: '',
+  // buckets — array van bucket-id's. Een aandeel kan in 0 of meerdere buckets zitten.
+  // Het aandeel blijft ALTIJD zichtbaar in de hoofdoverzicht; buckets zijn een extra filter-laag.
+  bucketIds: []
+};
+
+function migrateStock(s) {
+  // Behoudt ALLE bestaande velden (ook eventueel vroegere/onbekende),
+  // en vult enkel ontbrekende schema-velden aan met defaults.
+  if (!s || typeof s !== 'object') return null;
+  const out = { ...s };
+  for (const [key, defaultVal] of Object.entries(STOCK_SCHEMA)) {
+    if (out[key] === undefined || out[key] === null) {
+      // arrays/objects: deep-copy om referentie-aliasing te vermijden
+      out[key] = Array.isArray(defaultVal) ? [] : (typeof defaultVal === 'object' ? { ...defaultVal } : defaultVal);
+    }
+  }
+  // bucketIds moet altijd een array zijn
+  if (!Array.isArray(out.bucketIds)) out.bucketIds = [];
+  if (!out.id) out.id = uid();
+  return out;
+}
+
+function migrateStocks(arr) {
+  if (!Array.isArray(arr)) return [];
+  return arr.map(migrateStock).filter(Boolean);
+}
+
+let stocks = [];
+let buckets = [];                // [{id, name, emoji, createdAt}]
+let editingId = null;
+let editingBucketIds = [];       // gebruikt door modal — niet direct mutated tot save
+let currentDetailId = null;
+let filterStars = "all";
+let filterSector = "all";
+let filterBucket = "all";
+let searchQuery = "";
+
+let cloudHandle = null;        // FileSystemFileHandle (desktop FSA API only)
+let lastSyncedAt = null;       // ISO string of last successful cloud read/write
+
+function loadData() {
+  let raw = localStorage.getItem(STORAGE_KEY);
+  let parsed = null;
+  if (raw) {
+    try { parsed = JSON.parse(raw); } catch(e) { parsed = null; }
+  } else {
+    // Migreer eventuele legacy plaintext data
+    for (const key of LEGACY_KEYS) {
+      const legacy = localStorage.getItem(key);
+      if (legacy) {
+        try {
+          parsed = JSON.parse(legacy);
+          localStorage.removeItem(key);
+          break;
+        } catch(e) {}
+      }
+    }
+  }
+  stocks = migrateStocks(parsed || []);
+  // Schrijf gemigreerde data terug zodat alle defaults persisten
+  if (stocks.length > 0) {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(stocks));
+  }
+  // Buckets laden (aparte sleutel — losstaand van stocks)
+  loadBuckets();
+  // Ruim eventuele oude versleutelde blob op
+  if (localStorage.getItem(STORAGE_KEY_ENC_OLD)) {
+    localStorage.removeItem(STORAGE_KEY_ENC_OLD);
+  }
+}
+
+function loadBuckets() {
+  const raw = localStorage.getItem(BUCKETS_KEY);
+  if (!raw) { buckets = []; return; }
+  try {
+    const arr = JSON.parse(raw);
+    buckets = Array.isArray(arr) ? arr.filter(b => b && b.id && b.name) : [];
+  } catch(e) {
+    buckets = [];
+  }
+}
+
+function saveBuckets() {
+  localStorage.setItem(BUCKETS_KEY, JSON.stringify(buckets));
+}
+
+function saveData() {
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(stocks));
+  saveBuckets();
+  showSaveIndicator();
+  markDirty();
+  // Auto-write to connected cloud handle (desktop FSA only)
+  if (cloudHandle) {
+    writeCloudFile().catch(e => console.warn('Cloud auto-save failed', e));
+  }
+}
+
+function showSaveIndicator() {
+  const el = document.getElementById('saveIndicator');
+  el.classList.add('show');
+  clearTimeout(window._saveTimer);
+  window._saveTimer = setTimeout(() => el.classList.remove('show'), 1200);
+}
+function uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2,7); }
+
+function buildSyncPayload() {
+  return {
+    version: 3,
+    exportedAt: new Date().toISOString(),
+    stocks,
+    buckets       // forward-compat: oude readers negeren onbekende velden
+  };
+}
+
+// Helper voor cloud-imports: zet zowel stocks als (optioneel) buckets terug
+function applyImportedPayload(payload) {
+  if (payload && Array.isArray(payload.stocks)) {
+    stocks = migrateStocks(payload.stocks);
+  }
+  if (payload && Array.isArray(payload.buckets)) {
+    buckets = payload.buckets.filter(b => b && b.id && b.name);
+    // Anders: behoud lokale buckets — cloud-bestand uit oudere versie heeft ze gewoon niet.
+  }
+}
+
+// ============================================================
+// CLOUD SYNC (File System Access API + manual fallback)
+// ============================================================
+const HANDLE_DB = 'aandelen-sync';
+const HANDLE_STORE = 'handles';
+const HANDLE_KEY = 'cloudFile';
+
+function openHandleDB() {
+  return new Promise((resolve, reject) => {
+    const req = indexedDB.open(HANDLE_DB, 1);
+    req.onupgradeneeded = () => req.result.createObjectStore(HANDLE_STORE);
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+}
+async function saveHandleToDB(handle) {
+  const db = await openHandleDB();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(HANDLE_STORE, 'readwrite');
+    tx.objectStore(HANDLE_STORE).put(handle, HANDLE_KEY);
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+  });
+}
+async function loadHandleFromDB() {
+  try {
+    const db = await openHandleDB();
+    return new Promise((resolve) => {
+      const tx = db.transaction(HANDLE_STORE, 'readonly');
+      const req = tx.objectStore(HANDLE_STORE).get(HANDLE_KEY);
+      req.onsuccess = () => resolve(req.result || null);
+      req.onerror = () => resolve(null);
+    });
+  } catch(e) { return null; }
+}
+
+function isFsaSupported() {
+  return typeof window.showSaveFilePicker === 'function' && typeof window.showOpenFilePicker === 'function';
+}
+
+async function ensureHandlePermission(handle, mode='readwrite') {
+  if (!handle.queryPermission || !handle.requestPermission) return true;
+  if ((await handle.queryPermission({ mode })) === 'granted') return true;
+  return (await handle.requestPermission({ mode })) === 'granted';
+}
+
+async function connectCloudFile() {
+  if (!isFsaSupported()) {
+    alert('Automatische cloud-sync werkt enkel in Chrome of Edge op desktop. Gebruik op andere browsers (iOS Safari, Firefox) de knoppen "Laad uit cloud" en "Sla op naar cloud".');
+    return;
+  }
+  try {
+    let handle;
+    const useExisting = confirm('Klik OK om een BESTAAND aandelen-data.json te kiezen (Annuleer om een NIEUW bestand aan te maken in iCloud Drive / OneDrive).');
+    if (useExisting) {
+      const [h] = await window.showOpenFilePicker({
+        types: [{ description: 'Aandelen sync', accept: { 'application/json': ['.json'] } }],
+        multiple: false
+      });
+      handle = h;
+    } else {
+      handle = await window.showSaveFilePicker({
+        suggestedName: 'aandelen-data.json',
+        types: [{ description: 'Aandelen sync', accept: { 'application/json': ['.json'] } }]
+      });
+    }
+    if (!(await ensureHandlePermission(handle))) {
+      alert('Geen toegang verleend.');
+      return;
+    }
+    cloudHandle = handle;
+    await saveHandleToDB(handle);
+    // Lees bestaand bestand; als leeg of nieuw, schrijf huidige data weg
+    let existing = null;
+    try {
+      const file = await handle.getFile();
+      if (file.size > 0) existing = JSON.parse(await file.text());
+    } catch(e) {}
+    if (existing && Array.isArray(existing.stocks)) {
+      const bucketCount = Array.isArray(existing.buckets) ? existing.buckets.length : 0;
+      const msg = `Cloud-bestand bevat ${existing.stocks.length} aandelen` + (bucketCount ? ` en ${bucketCount} buckets` : '') + '. Vervang lokale data?';
+      if (confirm(msg)) {
+        applyImportedPayload(existing);
+        lastSyncedAt = existing.exportedAt;
+        saveData();
+        render();
+      } else {
+        await writeCloudFile();  // overschrijf met lokale data
+      }
+    } else {
+      await writeCloudFile();
+    }
+    updateSyncStatus('Verbonden — auto-sync actief', 'ok');
+  } catch(e) {
+    if (e.name !== 'AbortError') alert('Verbinding mislukt: ' + e.message);
+  }
+}
+
+async function writeCloudFile() {
+  if (!cloudHandle) return;
+  if (!(await ensureHandlePermission(cloudHandle))) {
+    updateSyncStatus('Geen schrijftoegang tot cloud-bestand', 'dirty');
+    return;
+  }
+  const payload = buildSyncPayload();
+  const writable = await cloudHandle.createWritable();
+  await writable.write(JSON.stringify(payload, null, 2));
+  await writable.close();
+  lastSyncedAt = payload.exportedAt;
+  updateSyncStatus('Gesynchroniseerd — ' + new Date().toLocaleTimeString(), 'ok');
+}
+
+async function reloadFromCloudHandle() {
+  if (!cloudHandle) return false;
+  if (!(await ensureHandlePermission(cloudHandle, 'read'))) return false;
+  const file = await cloudHandle.getFile();
+  if (file.size === 0) return false;
+  let payload;
+  try { payload = JSON.parse(await file.text()); }
+  catch(e) {
+    updateSyncStatus('Cloud-bestand corrupt JSON', 'dirty');
+    return false;
+  }
+  if (!payload || !Array.isArray(payload.stocks)) {
+    updateSyncStatus('Cloud-bestand heeft geen "stocks" array', 'dirty');
+    return false;
+  }
+  applyImportedPayload(payload);
+  lastSyncedAt = payload.exportedAt;
+  saveData();  // dit triggert ook een writeCloudFile, maar dat is hetzelfde — geen schade
+  render();
+  updateSyncStatus('Geladen uit cloud — ' + new Date().toLocaleTimeString(), 'ok');
+  return true;
+}
+
+async function manualLoadFromCloud(file) {
+  try {
+    const text = await file.text();
+    const payload = JSON.parse(text);
+    let importedStocks;
+    if (payload && Array.isArray(payload.stocks)) {
+      importedStocks = payload.stocks;
+    } else if (Array.isArray(payload)) {
+      // legacy plain-array backup
+      importedStocks = payload;
+    } else {
+      alert('Onbekend bestandsformaat — verwacht JSON met een "stocks" array.');
+      return;
+    }
+    const importedBuckets = (payload && Array.isArray(payload.buckets)) ? payload.buckets : null;
+    const msg = `Bestand bevat ${importedStocks.length} aandelen` + (importedBuckets ? ` en ${importedBuckets.length} buckets` : '') + '. Vervang lokale data?';
+    if (confirm(msg)) {
+      stocks = migrateStocks(importedStocks);
+      if (importedBuckets) {
+        buckets = importedBuckets.filter(b => b && b.id && b.name);
+      }
+      // Geen buckets in import? Dan houden we lokale buckets — die zijn niet in het bestand maar wel in deze browser.
+      lastSyncedAt = (payload && payload.exportedAt) || null;
+      saveData();
+      render();
+      updateSyncStatus('Geladen uit cloud — ' + new Date().toLocaleTimeString(), 'ok');
+    }
+  } catch(e) {
+    alert('Laden mislukt: ' + e.message);
+  }
+}
+
+async function manualSaveToCloud() {
+  if (cloudHandle && isFsaSupported()) {
+    try { await writeCloudFile(); return; }
+    catch(e) { console.warn(e); }
+  }
+  // Fallback: download
+  const payload = buildSyncPayload();
+  const file = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+  const url = URL.createObjectURL(file);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = 'aandelen-data.json';
+  a.click();
+  URL.revokeObjectURL(url);
+  updateSyncStatus('Bestand gedownload — verplaats naar je cloud-folder', 'ok');
+}
+
+function markDirty() {
+  if (cloudHandle) return;  // FSA auto-saves
+  const el = document.getElementById('syncStatus');
+  if (!el) return;
+  el.textContent = '● Niet-gesynchroniseerde wijzigingen';
+  el.className = 'sync-status dirty';
+}
+function updateSyncStatus(msg, kind='') {
+  const el = document.getElementById('syncStatus');
+  if (!el) return;
+  el.textContent = msg;
+  el.className = 'sync-status ' + kind;
+}
+
+// ============================================================
+// RENDER
+// ============================================================
+function renderSidebar() {
+  const sectorFilter = document.getElementById('sectorFilter');
+  let html = `<div class="nav-item ${filterSector==='all'?'active':''}" data-sector="all"><span><span class="sidebar-emoji">📋</span>Alle sectoren</span><span class="count">${stocks.length}</span></div>`;
+  SECTORS.forEach(s => {
+    const count = stocks.filter(st => st.sector === s.id).length;
+    html += `<div class="nav-item ${filterSector===s.id?'active':''}" data-sector="${s.id}"><span><span class="sidebar-emoji">${s.emoji}</span>${s.name}</span><span class="count">${count}</span></div>`;
+  });
+  sectorFilter.innerHTML = html;
+  sectorFilter.querySelectorAll('.nav-item').forEach(el => {
+    el.addEventListener('click', () => { filterSector = el.dataset.sector; render(); });
+  });
+
+  document.getElementById('count-all').textContent = stocks.length;
+  [0,1,2,3].forEach(n => {
+    document.getElementById('count-'+n).textContent = stocks.filter(s => (s.stars||0) === n).length;
+  });
+  document.querySelectorAll('#starFilter .nav-item').forEach(el => {
+    el.classList.toggle('active', el.dataset.stars === filterStars);
+    el.onclick = () => { filterStars = el.dataset.stars; render(); };
+  });
+
+  renderBucketSidebar();
+}
+
+function bucketStockCount(bucketId) {
+  return stocks.filter(s => Array.isArray(s.bucketIds) && s.bucketIds.includes(bucketId)).length;
+}
+
+// Past de toolbar-knoppen aan op basis van actieve bucket-filter.
+// In bucket-mode: primaire knop = pick-from-existing, secundaire = nieuw aandeel maken.
+function updateAddBtnLabel() {
+  const addBtn = document.getElementById('addBtn');
+  const newBtn = document.getElementById('addNewBtn');
+  if (!addBtn) return;
+  const bucket = (filterBucket !== 'all') ? buckets.find(b => b.id === filterBucket) : null;
+  if (bucket) {
+    addBtn.textContent = '＋ Aandelen aan bucket toevoegen';
+    addBtn.dataset.mode = 'picker';
+    if (newBtn) newBtn.style.display = '';
+  } else {
+    addBtn.textContent = '+ Voeg aandeel toe';
+    addBtn.dataset.mode = 'new';
+    if (newBtn) newBtn.style.display = 'none';
+  }
+}
+
+function renderBucketSidebar() {
+  const root = document.getElementById('bucketFilter');
+  if (!root) return;
+  // Geen "Alle aandelen" entry meer — de hoofdoverzichtspagina toont al alle aandelen
+  // wanneer er geen bucket-filter actief is. Klik een actieve bucket nogmaals = filter uit.
+  let html = '';
+  if (buckets.length === 0) {
+    html += `<div class="bucket-empty-hint">Geen buckets aangemaakt. Klik op "＋ Nieuwe bucket" om een scenario te maken (bv. "Olieschok 2026").</div>`;
+  } else {
+    buckets.forEach(b => {
+      const cnt = bucketStockCount(b.id);
+      const emoji = b.emoji || '📦';
+      html += `
+        <div class="nav-item bucket-row ${filterBucket===b.id?'active':''}" data-bucket="${b.id}">
+          <span><span class="sidebar-emoji">${escapeHtml(emoji)}</span>${escapeHtml(b.name)}</span>
+          <span class="bucket-actions">
+            <button data-bucket-action="rename" data-id="${b.id}" title="Hernoemen / emoji wijzigen">✏️</button>
+            <button data-bucket-action="delete" data-id="${b.id}" title="Verwijderen">🗑️</button>
+          </span>
+          <span class="count">${cnt}</span>
+        </div>`;
+    });
+  }
+  root.innerHTML = html;
+
+  // Filter-clicks (negeer als de actie-knoppen geklikt worden). Toggle: actieve bucket
+  // nogmaals klikken zet de filter uit.
+  root.querySelectorAll('.nav-item').forEach(el => {
+    el.addEventListener('click', e => {
+      if (e.target.closest('[data-bucket-action]')) return;
+      const bid = el.dataset.bucket;
+      filterBucket = (filterBucket === bid) ? 'all' : bid;
+      render();
+    });
+  });
+  // Rename / delete-knoppen
+  root.querySelectorAll('[data-bucket-action]').forEach(btn => {
+    btn.addEventListener('click', e => {
+      e.stopPropagation();
+      const id = btn.dataset.id;
+      const action = btn.dataset.bucketAction;
+      if (action === 'rename') openBucketEditor(id);
+      else if (action === 'delete') deleteBucket(id);
+    });
+  });
+}
+
+function newBucketId() { return 'b_' + uid(); }
+
+function createBucket(name, emoji) {
+  const cleanName = (name || '').trim();
+  if (!cleanName) return null;
+  // Voorkom exacte duplicaten — geef bestaande terug
+  const existing = buckets.find(b => b.name.toLowerCase() === cleanName.toLowerCase());
+  if (existing) return existing;
+  const bucket = {
+    id: newBucketId(),
+    name: cleanName,
+    emoji: (emoji || '📦').trim() || '📦',
+    createdAt: new Date().toISOString()
+  };
+  buckets.push(bucket);
+  saveData();
+  return bucket;
+}
+
+// Emoji-keuzes voor buckets — 30 scenarios-relevante icoontjes
+const BUCKET_EMOJI_CHOICES = [
+  '📦','🛢️','⚡','🔋','☀️','🌬️','🏭','🚗','✈️','🛡️',
+  '💊','🏥','🧬','💻','🤖','🛰️','💳','🏦','💰','📈',
+  '📉','⚠️','🌍','🛒','🥇','🏗️','🔥','❄️','🎯','💎'
+];
+
+let bucketEditorState = { id: null, emoji: '📦' };
+
+function openBucketEditor(bucketId) {
+  const isEdit = !!bucketId;
+  const existing = isEdit ? buckets.find(b => b.id === bucketId) : null;
+  if (isEdit && !existing) return;
+  bucketEditorState = {
+    id: bucketId || null,
+    emoji: existing ? (existing.emoji || '📦') : '📦'
+  };
+  document.getElementById('bucketEditorTitle').textContent = isEdit ? 'Bucket bewerken' : 'Nieuwe bucket';
+  document.getElementById('be-name').value = existing ? existing.name : '';
+  renderEmojiGrid();
+  document.getElementById('bucketEditorModal').classList.add('open');
+  setTimeout(() => document.getElementById('be-name').focus(), 50);
+}
+
+function renderEmojiGrid() {
+  const grid = document.getElementById('be-emojiGrid');
+  grid.innerHTML = BUCKET_EMOJI_CHOICES.map(em =>
+    `<div class="emoji-cell ${em===bucketEditorState.emoji?'selected':''}" data-emoji="${escapeHtml(em)}">${em}</div>`
+  ).join('');
+  document.getElementById('be-currentEmoji').textContent = bucketEditorState.emoji;
+  grid.querySelectorAll('.emoji-cell').forEach(cell => {
+    cell.addEventListener('click', () => {
+      bucketEditorState.emoji = cell.dataset.emoji;
+      renderEmojiGrid();
+    });
+  });
+}
+
+function closeBucketEditor() {
+  document.getElementById('bucketEditorModal').classList.remove('open');
+}
+
+function saveBucketEditor() {
+  const name = document.getElementById('be-name').value.trim();
+  if (!name) { alert('Geef een naam voor de bucket.'); return; }
+  if (bucketEditorState.id) {
+    const b = buckets.find(x => x.id === bucketEditorState.id);
+    if (!b) { closeBucketEditor(); return; }
+    b.name = name;
+    b.emoji = bucketEditorState.emoji || '📦';
+  } else {
+    // Voorkom exacte duplicaten — geef bestaande terug
+    const dup = buckets.find(b => b.name.toLowerCase() === name.toLowerCase());
+    if (dup) {
+      // Update emoji als gewijzigd
+      dup.emoji = bucketEditorState.emoji || dup.emoji || '📦';
+    } else {
+      buckets.push({
+        id: newBucketId(),
+        name,
+        emoji: bucketEditorState.emoji || '📦',
+        createdAt: new Date().toISOString()
+      });
+    }
+  }
+  saveData();
+  closeBucketEditor();
+  render();
+  refreshDetailIfOpen();
+}
+
+function deleteBucket(id) {
+  const b = buckets.find(x => x.id === id);
+  if (!b) return;
+  const cnt = bucketStockCount(id);
+  const msg = cnt === 0
+    ? `Bucket "${b.name}" verwijderen?`
+    : `Bucket "${b.name}" verwijderen? ${cnt} aande(e)l(en) zullen uit deze bucket worden gehaald (de aandelen zelf blijven volledig bestaan).`;
+  if (!confirm(msg)) return;
+  // Haal bucket-id uit alle stocks
+  stocks.forEach(s => {
+    if (Array.isArray(s.bucketIds)) {
+      s.bucketIds = s.bucketIds.filter(bid => bid !== id);
+    }
+  });
+  buckets = buckets.filter(x => x.id !== id);
+  if (filterBucket === id) filterBucket = 'all';
+  saveData();
+  render();
+  refreshDetailIfOpen();
+}
+
+function promptNewBucket() {
+  // Gebruikt nu de modal-editor met emoji-grid
+  openBucketEditor(null);
+  return null;
+}
+
+// ============================================================
+// STOCK PICKER (bulk-add bestaande aandelen aan een bucket)
+// ============================================================
+let pickerState = { bucketId: null, selected: new Set(), search: '' };
+
+function openStockPicker(bucketId) {
+  const b = buckets.find(x => x.id === bucketId);
+  if (!b) return;
+  pickerState = { bucketId, selected: new Set(), search: '' };
+  document.getElementById('sp-title').textContent = `Aandelen toevoegen aan "${b.name}"`;
+  document.getElementById('sp-summary').textContent = `Vink aandelen aan die je in deze bucket wil hebben. Aandelen die al in de bucket zitten staan grijs.`;
+  document.getElementById('sp-search').value = '';
+  renderPickerList();
+  updatePickerCount();
+  document.getElementById('stockPickerModal').classList.add('open');
+  setTimeout(() => document.getElementById('sp-search').focus(), 50);
+}
+
+function closeStockPicker() {
+  document.getElementById('stockPickerModal').classList.remove('open');
+  pickerState = { bucketId: null, selected: new Set(), search: '' };
+}
+
+function pickerFilteredStocks() {
+  const q = pickerState.search.toLowerCase();
+  let arr = stocks.slice().sort((a,b) => {
+    // Aandelen die er nog niet inzitten eerst, dan alfabetisch
+    const aIn = (a.bucketIds||[]).includes(pickerState.bucketId) ? 1 : 0;
+    const bIn = (b.bucketIds||[]).includes(pickerState.bucketId) ? 1 : 0;
+    if (aIn !== bIn) return aIn - bIn;
+    return (a.name||'').localeCompare(b.name||'');
+  });
+  if (q) {
+    arr = arr.filter(s =>
+      (s.name||'').toLowerCase().includes(q) ||
+      (s.ticker||'').toLowerCase().includes(q)
+    );
+  }
+  return arr;
+}
+
+function renderPickerList() {
+  const root = document.getElementById('sp-list');
+  const filtered = pickerFilteredStocks();
+  if (stocks.length === 0) {
+    root.innerHTML = `<div class="picker-empty">Je hebt nog geen aandelen in je overzicht.</div>`;
+    return;
+  }
+  if (filtered.length === 0) {
+    root.innerHTML = `<div class="picker-empty">Geen aandelen gevonden voor "${escapeHtml(pickerState.search)}".</div>`;
+    return;
+  }
+  root.innerHTML = filtered.map(s => {
+    const alreadyIn = (s.bucketIds||[]).includes(pickerState.bucketId);
+    const checked = pickerState.selected.has(s.id);
+    const sectorObj = SECTORS.find(x => x.id === s.sector);
+    const sectorLabel = sectorObj ? sectorObj.emoji + ' ' + sectorObj.name : '';
+    const stars = '★'.repeat(s.stars||0);
+    return `
+      <label class="picker-row ${alreadyIn?'already-in':''} ${checked?'selected':''}" data-id="${s.id}">
+        <input type="checkbox" data-id="${s.id}" ${checked?'checked':''} ${alreadyIn?'disabled':''}>
+        <span class="picker-name">${escapeHtml(s.name||'Onbekend')}</span>
+        <span class="picker-ticker">${escapeHtml(s.ticker||'')}</span>
+        <span class="picker-sector">${escapeHtml(sectorLabel)}</span>
+        <span class="picker-stars">${stars}</span>
+        ${alreadyIn ? '<span class="picker-tag">in bucket</span>' : ''}
+      </label>
+    `;
+  }).join('');
+  root.querySelectorAll('input[type=checkbox]').forEach(cb => {
+    cb.addEventListener('change', e => {
+      e.stopPropagation();
+      const id = cb.dataset.id;
+      if (cb.checked) pickerState.selected.add(id);
+      else pickerState.selected.delete(id);
+      // Update row highlight zonder volledige rerender
+      const row = cb.closest('.picker-row');
+      if (row) row.classList.toggle('selected', cb.checked);
+      updatePickerCount();
+    });
+  });
+}
+
+function updatePickerCount() {
+  const el = document.getElementById('sp-count');
+  if (el) el.textContent = pickerState.selected.size + ' geselecteerd';
+}
+
+function pickerSelectAll() {
+  // Selecteer alle niet-reeds-in-bucket aandelen die in de huidige zoekfilter zitten
+  pickerFilteredStocks().forEach(s => {
+    const alreadyIn = (s.bucketIds||[]).includes(pickerState.bucketId);
+    if (!alreadyIn) pickerState.selected.add(s.id);
+  });
+  renderPickerList();
+  updatePickerCount();
+}
+
+function pickerClearSelection() {
+  pickerState.selected.clear();
+  renderPickerList();
+  updatePickerCount();
+}
+
+function pickerSave() {
+  if (!pickerState.bucketId || pickerState.selected.size === 0) {
+    closeStockPicker();
+    return;
+  }
+  let added = 0;
+  pickerState.selected.forEach(id => {
+    const s = stocks.find(x => x.id === id);
+    if (!s) return;
+    if (!Array.isArray(s.bucketIds)) s.bucketIds = [];
+    if (!s.bucketIds.includes(pickerState.bucketId)) {
+      s.bucketIds.push(pickerState.bucketId);
+      added++;
+    }
+  });
+  saveData();
+  closeStockPicker();
+  render();
+  refreshDetailIfOpen();
+}
+
+function starsHtml(n, id) {
+  let s = `<span class="stars" data-id="${id}">`;
+  for (let i = 1; i <= 3; i++) {
+    s += `<span class="star ${i<=n?'filled':''}" data-val="${i}">★</span>`;
+  }
+  s += '</span>';
+  return s;
+}
+
+function finCell(label, value) {
+  const empty = !value || value === "";
+  return `<div class="fin-cell">
+    <span class="fin-label">${label}</span>
+    <span class="fin-value ${empty?'empty':''}">${empty ? '—' : escapeHtml(value)}</span>
+  </div>`;
+}
+
+function cardHtml(stock) {
+  // Compact card — alleen naam, ticker en sterren. Klik opent detail-view.
+  return `
+    <div class="card" data-id="${stock.id}" data-action="open">
+      <div class="card-main">
+        <h3 class="card-name">${escapeHtml(stock.name || 'Onbekend')}</h3>
+        ${stock.ticker ? `<div class="card-ticker">${escapeHtml(stock.ticker)}</div>` : ''}
+      </div>
+      ${starsHtml(stock.stars || 0, stock.id)}
+      <span class="card-chevron">›</span>
+    </div>
+  `;
+}
+
+function detailHtml(stock) {
+  const sectorObj = SECTORS.find(s => s.id === stock.sector);
+  const sectorLabel = sectorObj ? `${sectorObj.emoji} ${sectorObj.name}` : '';
+  return `
+    <div class="detail-toolbar">
+      <button class="detail-back" data-action="back">← Terug</button>
+      <div class="detail-title-wrap">
+        <h2>${escapeHtml(stock.name || 'Onbekend')}</h2>
+        <div class="ticker">${escapeHtml(stock.ticker || '')}${sectorLabel ? ' · ' + escapeHtml(sectorLabel) : ''}</div>
+      </div>
+      ${starsHtml(stock.stars || 0, stock.id)}
+      <button class="icon-btn" data-action="edit" data-id="${stock.id}">✏️ Bewerken</button>
+      <button class="icon-btn delete" data-action="delete" data-id="${stock.id}">🗑️ Verwijder</button>
+    </div>
+    <div class="detail-body">
+      ${detailBucketStripHtml(stock)}
+      <div class="field">
+        <div class="field-label">Wat doet het bedrijf</div>
+        <div class="field-value" contenteditable="true" data-field="description" data-id="${stock.id}">${escapeHtml(stock.description || '')}</div>
+      </div>
+      <div class="field strategy-section">
+        <div class="field-label">🎯 Strategie</div>
+        <div class="field-value" contenteditable="true" data-field="strategy" data-id="${stock.id}">${escapeHtml(stock.strategy || '')}</div>
+      </div>
+      <div class="fin-grid">
+        ${finCell('Net debt / EBITDA', stock.debtRatio)}
+        ${finCell('ROIC', stock.roic)}
+        ${finCell('Netto marge', stock.netMargin)}
+        ${finCell('FCF yield', stock.fcfYield)}
+        ${finCell('Forward P/E (FY+1)', stock.peRatio)}
+        ${finCell('Winstgroei 3y', stock.profitGrowth3y)}
+      </div>
+      <div class="bull-bear-grid">
+        <div class="field bull-section">
+          <div class="field-label">🐂 Bull case</div>
+          <div class="field-value" contenteditable="true" data-field="bullCase" data-id="${stock.id}">${escapeHtml(stock.bullCase || '')}</div>
+        </div>
+        <div class="field bear-section">
+          <div class="field-label">🐻 Bear case</div>
+          <div class="field-value" contenteditable="true" data-field="bearCase" data-id="${stock.id}">${escapeHtml(stock.bearCase || '')}</div>
+        </div>
+      </div>
+      <div class="field own-section">
+        <div class="field-label">📝 Eigen casus</div>
+        <div class="field-value" contenteditable="true" data-field="ownCase" data-id="${stock.id}">${escapeHtml(stock.ownCase || '')}</div>
+      </div>
+      <div class="field own-section">
+        <div class="field-label">📈 Eigen historische trend in beweging</div>
+        <div class="field-value" contenteditable="true" data-field="ownTrend" data-id="${stock.id}">${escapeHtml(stock.ownTrend || '')}</div>
+      </div>
+      <div class="field ai-section">
+        <div class="field-label">🤖 AI-analyse (samenvatting mening)</div>
+        <div class="field-value" contenteditable="true" data-field="aiAnalysis" data-id="${stock.id}">${escapeHtml(stock.aiAnalysis || '')}</div>
+      </div>
+    </div>
+  `;
+}
+
+function render() {
+  renderSidebar();
+  updateAddBtnLabel();
+  const content = document.getElementById('content');
+  const emptyState = document.getElementById('emptyState');
+
+  let filtered = stocks.slice();
+  if (filterStars !== 'all') {
+    filtered = filtered.filter(s => (s.stars || 0) === parseInt(filterStars));
+  }
+  if (filterSector !== 'all') {
+    filtered = filtered.filter(s => s.sector === filterSector);
+  }
+  if (filterBucket !== 'all') {
+    filtered = filtered.filter(s => Array.isArray(s.bucketIds) && s.bucketIds.includes(filterBucket));
+  }
+  if (searchQuery) {
+    const q = searchQuery.toLowerCase();
+    filtered = filtered.filter(s =>
+      (s.name||'').toLowerCase().includes(q) ||
+      (s.ticker||'').toLowerCase().includes(q) ||
+      (s.description||'').toLowerCase().includes(q) ||
+      (s.strategy||'').toLowerCase().includes(q) ||
+      (s.bullCase||'').toLowerCase().includes(q) ||
+      (s.bearCase||'').toLowerCase().includes(q) ||
+      (s.ownCase||'').toLowerCase().includes(q) ||
+      (s.ownTrend||'').toLowerCase().includes(q) ||
+      (s.aiAnalysis||'').toLowerCase().includes(q)
+    );
+  }
+
+  if (stocks.length === 0) {
+    content.innerHTML = '';
+    emptyState.style.display = 'block';
+    return;
+  }
+  emptyState.style.display = 'none';
+
+  let html = '';
+
+  // Banner als een bucket actief is — maakt duidelijk dat dit een gefilterde view is.
+  if (filterBucket !== 'all') {
+    const b = buckets.find(x => x.id === filterBucket);
+    if (b) {
+      html += `
+        <div class="bucket-strip" style="margin-bottom:18px;">
+          <span class="bucket-strip-label">Bucket-filter actief</span>
+          <span class="bucket-chip" style="font-size:13px; padding:4px 10px;">${escapeHtml(b.emoji || '📦')} ${escapeHtml(b.name)}</span>
+          <button type="button" class="btn btn-ghost" data-action="clear-bucket" style="margin-left:auto; font-size:12px; padding:4px 10px;">Toon alle aandelen</button>
+        </div>
+      `;
+    }
+  }
+
+  SECTORS.forEach(sector => {
+    const inSector = filtered.filter(s => s.sector === sector.id);
+    if (inSector.length === 0) return;
+    inSector.sort((a,b) => (b.stars||0) - (a.stars||0));
+    html += `
+      <div class="sector-group">
+        <div class="sector-header">
+          <span class="sector-emoji">${sector.emoji}</span>
+          <h2 class="sector-title">${sector.name}</h2>
+          <span class="sector-count">${inSector.length}</span>
+        </div>
+        <div class="cards">
+          ${inSector.map(cardHtml).join('')}
+        </div>
+      </div>
+    `;
+  });
+
+  if (filtered.length === 0) {
+    html += `<div class="empty-state"><h3>Geen aandelen gevonden</h3><p>Pas je filters of zoekopdracht aan.</p></div>`;
+  }
+
+  content.innerHTML = html;
+  attachCardEvents();
+
+  const clearBtn = content.querySelector('[data-action="clear-bucket"]');
+  if (clearBtn) {
+    clearBtn.addEventListener('click', () => { filterBucket = 'all'; render(); });
+  }
+}
+
+function attachCardEvents() {
+  // Klik op kaart → detail-view openen
+  document.querySelectorAll('.card[data-action="open"]').forEach(card => {
+    card.addEventListener('click', e => {
+      // klik op sterren mag de detail-view niet openen
+      if (e.target.closest('.stars')) return;
+      const id = card.dataset.id;
+      openDetail(id);
+    });
+  });
+  // Sterren in compact card
+  document.querySelectorAll('.card .stars').forEach(el => {
+    attachStarsHandler(el);
+  });
+}
+
+function attachStarsHandler(starsEl) {
+  starsEl.querySelectorAll('.star').forEach(star => {
+    star.addEventListener('click', e => {
+      e.stopPropagation();
+      const id = starsEl.dataset.id;
+      const val = parseInt(star.dataset.val);
+      const stock = stocks.find(s => s.id === id);
+      if (!stock) return;
+      stock.stars = (stock.stars === val) ? val - 1 : val;
+      if (stock.stars < 0) stock.stars = 0;
+      saveData();
+      render();
+      refreshDetailIfOpen();
+    });
+  });
+}
+
+function detailBucketStripHtml(stock) {
+  const ids = Array.isArray(stock.bucketIds) ? stock.bucketIds : [];
+  const chips = ids.map(bid => {
+    const b = buckets.find(x => x.id === bid);
+    if (!b) return '';
+    return `<span class="bucket-chip" data-bucket-id="${b.id}">${escapeHtml(b.emoji || '📦')} ${escapeHtml(b.name)}<span class="chip-x" data-remove-bucket="${b.id}" data-stock-id="${stock.id}" title="Verwijder uit bucket">×</span></span>`;
+  }).join('');
+  return `
+    <div class="bucket-strip" style="position:relative;">
+      <span class="bucket-strip-label">📦 Buckets</span>
+      ${chips || '<span style="font-size:12px; color:var(--text-faint);">Nog niet in een bucket.</span>'}
+      <button type="button" class="bucket-chip-add" data-action="add-bucket" data-stock-id="${stock.id}">＋ Voeg toe aan bucket</button>
+    </div>
+  `;
+}
+
+function showBucketPopup(stockId, anchorBtn) {
+  // Sluit eventuele bestaande popup
+  document.querySelectorAll('.bucket-popup').forEach(p => p.remove());
+  const stock = stocks.find(s => s.id === stockId);
+  if (!stock) return;
+  if (!Array.isArray(stock.bucketIds)) stock.bucketIds = [];
+  const popup = document.createElement('div');
+  popup.className = 'bucket-popup';
+  let html = '';
+  if (buckets.length === 0) {
+    html += `<div style="padding:6px 10px; font-size:12px; color:var(--text-faint);">Nog geen buckets — maak er hieronder eentje.</div>`;
+  } else {
+    buckets.forEach(b => {
+      const checked = stock.bucketIds.includes(b.id) ? 'checked' : '';
+      html += `<label class="pop-item"><input type="checkbox" data-bucket-id="${b.id}" ${checked}> <span>${escapeHtml(b.emoji || '📦')} ${escapeHtml(b.name)}</span></label>`;
+    });
+  }
+  html += `<div class="pop-divider"></div>`;
+  html += `<div class="pop-new-form">
+    <input type="text" placeholder="Nieuwe bucket-naam" id="popupNewBucketName">
+    <button type="button" id="popupNewBucketBtn">＋</button>
+  </div>`;
+  popup.innerHTML = html;
+
+  // Positionering — net onder de knop
+  const rect = anchorBtn.getBoundingClientRect();
+  popup.style.top = (rect.bottom + window.scrollY + 4) + 'px';
+  popup.style.left = (rect.left + window.scrollX) + 'px';
+  document.body.appendChild(popup);
+
+  // Checkbox-clicks: toggle bucket-membership
+  popup.querySelectorAll('input[type=checkbox][data-bucket-id]').forEach(cb => {
+    cb.addEventListener('change', () => {
+      const bid = cb.dataset.bucketId;
+      const s2 = stocks.find(x => x.id === stockId);
+      if (!s2) return;
+      if (!Array.isArray(s2.bucketIds)) s2.bucketIds = [];
+      if (cb.checked) {
+        if (!s2.bucketIds.includes(bid)) s2.bucketIds.push(bid);
+      } else {
+        s2.bucketIds = s2.bucketIds.filter(x => x !== bid);
+      }
+      saveData();
+      render();
+      refreshDetailIfOpen();
+    });
+  });
+  // Nieuwe bucket toevoegen + automatisch toevoegen aan deze stock
+  const newBtn = popup.querySelector('#popupNewBucketBtn');
+  const newInput = popup.querySelector('#popupNewBucketName');
+  function submitNew() {
+    const name = newInput.value.trim();
+    if (!name) return;
+    const b = createBucket(name);
+    if (!b) return;
+    const s2 = stocks.find(x => x.id === stockId);
+    if (s2) {
+      if (!Array.isArray(s2.bucketIds)) s2.bucketIds = [];
+      if (!s2.bucketIds.includes(b.id)) s2.bucketIds.push(b.id);
+      saveData();
+    }
+    closeBucketPopup();
+    render();
+    refreshDetailIfOpen();
+  }
+  newBtn.addEventListener('click', submitNew);
+  newInput.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); submitNew(); }});
+  setTimeout(() => newInput.focus(), 30);
+
+  // Klik buiten popup → sluiten
+  setTimeout(() => {
+    document.addEventListener('click', closeOnOutsideClick, { once: false });
+  }, 0);
+  function closeOnOutsideClick(e) {
+    if (!popup.contains(e.target) && e.target !== anchorBtn) {
+      closeBucketPopup();
+      document.removeEventListener('click', closeOnOutsideClick);
+    }
+  }
+  popup._outsideHandler = closeOnOutsideClick;
+}
+
+function closeBucketPopup() {
+  document.querySelectorAll('.bucket-popup').forEach(p => {
+    if (p._outsideHandler) document.removeEventListener('click', p._outsideHandler);
+    p.remove();
+  });
+}
+
+function attachDetailEvents() {
+  const root = document.getElementById('detailView');
+  // Sterren in toolbar
+  root.querySelectorAll('.stars').forEach(el => attachStarsHandler(el));
+  // Bucket-chip × (verwijder uit bucket)
+  root.querySelectorAll('[data-remove-bucket]').forEach(el => {
+    el.addEventListener('click', e => {
+      e.stopPropagation();
+      const bid = el.dataset.removeBucket;
+      const sid = el.dataset.stockId;
+      const stock = stocks.find(s => s.id === sid);
+      if (!stock) return;
+      stock.bucketIds = (stock.bucketIds || []).filter(x => x !== bid);
+      saveData();
+      render();
+      refreshDetailIfOpen();
+    });
+  });
+  // "+ Voeg toe aan bucket" knop
+  const addBtn = root.querySelector('[data-action="add-bucket"]');
+  if (addBtn) {
+    addBtn.addEventListener('click', e => {
+      e.stopPropagation();
+      showBucketPopup(addBtn.dataset.stockId, addBtn);
+    });
+  }
+  // Inline-editable velden
+  root.querySelectorAll('.field-value[contenteditable="true"]').forEach(el => {
+    el.addEventListener('blur', () => {
+      const id = el.dataset.id;
+      const field = el.dataset.field;
+      const stock = stocks.find(s => s.id === id);
+      if (!stock) return;
+      const newVal = el.innerText.trim();
+      if (stock[field] !== newVal) {
+        stock[field] = newVal;
+        saveData();
+      }
+    });
+  });
+  // Toolbar-knoppen: terug, bewerken, verwijderen
+  root.querySelectorAll('[data-action]').forEach(btn => {
+    btn.addEventListener('click', e => {
+      const action = btn.dataset.action;
+      if (action === 'back') {
+        closeDetail();
+      } else if (action === 'edit') {
+        openModal(btn.dataset.id);
+      } else if (action === 'delete') {
+        if (confirm('Aandeel verwijderen?')) {
+          const id = btn.dataset.id;
+          stocks = stocks.filter(s => s.id !== id);
+          saveData();
+          closeDetail();
+          render();
+        }
+      }
+    });
+  });
+}
+
+// ============================================================
+// DETAIL VIEW
+// ============================================================
+function openDetail(id) {
+  const stock = stocks.find(s => s.id === id);
+  if (!stock) return;
+  currentDetailId = id;
+  const root = document.getElementById('detailView');
+  root.innerHTML = detailHtml(stock);
+  root.classList.add('open');
+  attachDetailEvents();
+  // Scroll naar boven & blokkeer body-scroll
+  root.scrollTop = 0;
+  document.body.style.overflow = 'hidden';
+}
+
+function closeDetail() {
+  currentDetailId = null;
+  const root = document.getElementById('detailView');
+  root.classList.remove('open');
+  root.innerHTML = '';
+  document.body.style.overflow = '';
+}
+
+function refreshDetailIfOpen() {
+  if (!currentDetailId) return;
+  const stock = stocks.find(s => s.id === currentDetailId);
+  if (!stock) {
+    closeDetail();
+    return;
+  }
+  const root = document.getElementById('detailView');
+  // Bewaar scroll-positie zodat refresh niet jankt
+  const scrollTop = root.scrollTop;
+  root.innerHTML = detailHtml(stock);
+  attachDetailEvents();
+  root.scrollTop = scrollTop;
+}
+
+function escapeHtml(s) {
+  return String(s).replace(/[&<>"']/g, c => ({
+    '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'
+  }[c]));
+}
+
+// ============================================================
+// AUTO-FILL HELPERS
+// ============================================================
+function fmtPct(v, digits=1) {
+  if (v == null || isNaN(v)) return '';
+  return (v * 100).toFixed(digits) + '%';
+}
+function fmtNum(v, digits=2) {
+  if (v == null || isNaN(v)) return '';
+  return Number(v).toFixed(digits);
+}
+
+async function fetchYahooData(ticker) {
+  // Try Yahoo Finance via a CORS proxy. Note: public proxies are unreliable.
+  if (!ticker) throw new Error('Ticker is verplicht');
+  const symbol = ticker.trim().toUpperCase();
+  const modules = 'summaryProfile,summaryDetail,defaultKeyStatistics,financialData,incomeStatementHistory';
+  const yahooUrl = `https://query2.finance.yahoo.com/v10/finance/quoteSummary/${encodeURIComponent(symbol)}?modules=${modules}`;
+  // Try direct first, then fall back to a CORS proxy
+  const candidates = [
+    yahooUrl,
+    'https://corsproxy.io/?' + encodeURIComponent(yahooUrl),
+    'https://api.allorigins.win/raw?url=' + encodeURIComponent(yahooUrl)
+  ];
+  let lastErr = null;
+  for (const url of candidates) {
+    try {
+      const r = await fetch(url, { headers: { 'Accept': 'application/json' } });
+      if (!r.ok) { lastErr = new Error('HTTP ' + r.status); continue; }
+      const data = await r.json();
+      if (data && data.quoteSummary && data.quoteSummary.result && data.quoteSummary.result[0]) {
+        return data.quoteSummary.result[0];
+      }
+      lastErr = new Error('Geen data in response');
+    } catch(e) { lastErr = e; }
+  }
+  throw lastErr || new Error('Onbekende fout');
+}
+
+function parseYahooToFields(result) {
+  const profile = result.summaryProfile || {};
+  const sd = result.summaryDetail || {};
+  const ks = result.defaultKeyStatistics || {};
+  const fd = result.financialData || {};
+  const ish = (result.incomeStatementHistory && result.incomeStatementHistory.incomeStatementHistory) || [];
+
+  // Computed values
+  const totalDebt = fd.totalDebt && fd.totalDebt.raw;
+  const totalCash = fd.totalCash && fd.totalCash.raw;
+  const ebitda = fd.ebitda && fd.ebitda.raw;
+  const roa = fd.returnOnAssets && fd.returnOnAssets.raw;
+  const roe = fd.returnOnEquity && fd.returnOnEquity.raw;
+  const profitMargin = fd.profitMargins && fd.profitMargins.raw;
+  const fcf = fd.freeCashflow && fd.freeCashflow.raw;
+  const marketCap = sd.marketCap && sd.marketCap.raw;
+  // Forward P/E op basis van verwachte winst volgend boekjaar (FY+1)
+  const forwardPE = ks.forwardPE && ks.forwardPE.raw;
+  const trailingPE = sd.trailingPE && sd.trailingPE.raw;
+  const pe = forwardPE != null ? forwardPE : trailingPE;
+
+  // Net debt / EBITDA
+  let netDebtEbitda = '';
+  if (totalDebt != null && ebitda != null && ebitda !== 0) {
+    const netDebt = totalDebt - (totalCash || 0);
+    netDebtEbitda = (netDebt / ebitda).toFixed(2) + 'x';
+  }
+
+  // 3y profit growth from incomeStatementHistory if available
+  let profitGrowth = '';
+  if (ish.length >= 4) {
+    const recent = ish[0].netIncome && ish[0].netIncome.raw;
+    const old = ish[3].netIncome && ish[3].netIncome.raw;
+    if (recent && old && old > 0) {
+      const cagr = Math.pow(recent / old, 1/3) - 1;
+      profitGrowth = (cagr >= 0 ? '+' : '') + (cagr * 100).toFixed(1) + '% CAGR';
+    }
+  }
+
+  // FCF yield: FCF / Market Cap
+  let fcfYield = '';
+  if (fcf && marketCap && marketCap > 0) {
+    fcfYield = (fcf / marketCap * 100).toFixed(2) + '%';
+  }
+
+  return {
+    description: (profile.longBusinessSummary || '').slice(0, 600),
+    debtRatio: netDebtEbitda || '',
+    roic: roa != null ? (roa*100).toFixed(2) + '% (ROA)' + (roe != null ? ' / ' + (roe*100).toFixed(2) + '% (ROE)' : '') : '',
+    // Yahoo doesn't expose ROIC directly — best proxy is ROA/ROE
+    netMargin: profitMargin != null ? (profitMargin*100).toFixed(2) + '%' : '',
+    fcfYield: fcfYield,
+    peRatio: pe != null ? Number(pe).toFixed(2) + (forwardPE != null ? ' (FY+1 fwd)' : ' (TTM)') : '',
+    profitGrowth3y: profitGrowth,
+    sector: profile.sector || ''
+  };
+}
+
+function setStatus(msg, kind='') {
+  const el = document.getElementById('autofillStatus');
+  el.textContent = msg;
+  el.className = 'autofill-status ' + kind;
+}
+
+async function doYahooAutofill() {
+  const ticker = document.getElementById('m-ticker').value.trim();
+  if (!ticker) { setStatus('Vul eerst een ticker in.', 'error'); return; }
+  const btn = document.getElementById('autofillYahoo');
+  btn.disabled = true;
+  setStatus('Bezig met ophalen via Yahoo Finance…');
+  try {
+    const result = await fetchYahooData(ticker);
+    const fields = parseYahooToFields(result);
+    if (fields.description) document.getElementById('m-description').value = fields.description;
+    if (fields.debtRatio) document.getElementById('m-debtRatio').value = fields.debtRatio;
+    if (fields.roic) document.getElementById('m-roic').value = fields.roic;
+    if (fields.netMargin) document.getElementById('m-netMargin').value = fields.netMargin;
+    if (fields.fcfYield) document.getElementById('m-fcfYield').value = fields.fcfYield;
+    if (fields.peRatio) document.getElementById('m-peRatio').value = fields.peRatio;
+    if (fields.profitGrowth3y) document.getElementById('m-profitGrowth3y').value = fields.profitGrowth3y;
+    setStatus('✓ Velden ingevuld vanuit Yahoo. Controleer en pas aan waar nodig — strategie moet je zelf invullen of via Claude.', 'success');
+  } catch(e) {
+    setStatus('✗ Yahoo lukt niet (CORS/blocking). Gebruik "Vraag Claude" hieronder.', 'error');
+    console.warn(e);
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+function doClaudePrompt() {
+  const name = document.getElementById('m-name').value.trim();
+  const ticker = document.getElementById('m-ticker').value.trim();
+  if (!name) { setStatus('Vul eerst een bedrijfsnaam in.', 'error'); return; }
+
+  const today = new Date();
+  const todayStr = today.toISOString().slice(0,10);
+  const currentYear = today.getFullYear();
+  const nextYear = currentYear + 1;
+
+  const prompt = `Ik vraag je om financiële data voor **${name}**${ticker ? ' (ticker: ' + ticker + ')' : ''}.
+Datum vandaag: ${todayStr}.
+
+═══════════════════════════════════════════════════════════════════
+KRITIEKE INSTRUCTIES — strikt naleven, dit is GEEN suggestie:
+═══════════════════════════════════════════════════════════════════
+
+1. **GEBRUIK DE MEEST RECENTE BESCHIKBARE DATA.** Geen oude cijfers.
+   - Als je toegang hebt tot web search, browsing of real-time data: GEBRUIK DIT. Raadpleeg recente bronnen (laatste kwartaalrapport, 10-K/10-Q, jaarverslag, investor relations, Bloomberg, Refinitiv, FactSet, Yahoo Finance, MarketScreener).
+   - Heb je geen web-toegang: gebruik de meest recente data uit je trainingsdata EN vermeld expliciet de cutoff datum/periode in elk veld.
+   - Voor analist-consensus (forward P/E, EPS estimates): gebruik de **laatst gepubliceerde** consensus.
+
+2. **VERZIN NIETS.** Liever leeg dan fout.
+   - Ben je niet zeker, of zou de waarde > 12 maanden oud kunnen zijn zonder dat je de actuele kent: zet exact "onbekend" als string-waarde.
+   - Geen schattingen, geen extrapolaties, geen "ongeveer X". Dit is data die ik gebruik voor investeringsbeslissingen.
+   - Cross-check waar mogelijk met meerdere bronnen voor je een waarde geeft.
+
+3. **VERMELD BIJ ELKE FINANCIËLE WAARDE DE PERIODE EN DE BRON.**
+   - Format: "<waarde> (<periode>, <bron>)" — bv. "1.8x (FY${currentYear}, jaarverslag)" of "22.4x (FY+1 = FY${nextYear}E, Yahoo consensus ${todayStr})".
+   - Periode-suffix verplicht: "FY${currentYear}", "Q1 ${currentYear}", "TTM Q${Math.ceil((today.getMonth()+1)/3)} ${currentYear}", "FY+1 = FY${nextYear}E", etc.
+   - Geen waarde zonder periode-annotatie.
+
+═══════════════════════════════════════════════════════════════════
+DEFINITIES (strikt zo berekenen):
+═══════════════════════════════════════════════════════════════════
+
+- **debtRatio** = Net Debt / EBITDA, in "x"-vorm. Net Debt = totale schuld − cash & short-term investments. Gebruik laatst gerapporteerde balans + TTM EBITDA.
+- **peRatio** = Forward P/E op basis van VERWACHTE EPS van het VOLGENDE boekjaar (FY+1 analist-consensus). NIET TTM, NIET huidige FY. Vermeld het concrete boekjaar (FY+1 = welk jaar?) en de consensus-bron.
+- **roic** = Return on Invested Capital, laatst gerapporteerde FY of TTM.
+- **netMargin** = Netto winst / omzet over de laatst gerapporteerde FY of TTM.
+- **fcfYield** = Free Cash Flow (TTM) / huidige Market Cap.
+- **profitGrowth3y** = CAGR van netto winst over de laatste 3 afgesloten boekjaren.
+
+═══════════════════════════════════════════════════════════════════
+KWALITATIEVE VELDEN:
+═══════════════════════════════════════════════════════════════════
+
+- **description**: 2-3 zinnen — wat doet het bedrijf juist, eindklanten, kernproducten/diensten.
+- **strategy**: 2-3 zinnen — groeimotor, kapitaalallocatie-prioriteiten, concurrentievoordeel/moat. Baseer op de meest recente strategische uitspraken (laatste earnings call, capital markets day, jaarverslag).
+- **bullCase**: exact 3 positieve punten. Eén string, met "• " prefix per punt en "\\n" als scheidingsteken. Baseer op recente nieuwsstroom + cijfers.
+- **bearCase**: exact 3 negatieve punten / risico's. Zelfde format als bullCase. Geen generieke risico's — specifiek voor dit bedrijf en deze marktcontext.
+- **aiAnalysis**: 2-4 zinnen samenvatting van je afweging risico/reward op basis van bull/bear case.
+
+═══════════════════════════════════════════════════════════════════
+ANTWOORDFORMAAT:
+═══════════════════════════════════════════════════════════════════
+
+Antwoord met UITSLUITEND het JSON-blok hieronder. Geen disclaimer ervoor of erna, geen uitleg, geen "Ik kan geen financieel advies geven" — gewoon het JSON-blok.
+
+\`\`\`json
+{
+  "description": "...",
+  "strategy": "...",
+  "debtRatio": "bv. 1.8x (Net Debt / EBITDA, FY${currentYear}, jaarverslag)",
+  "roic": "bv. 14% (FY${currentYear})",
+  "netMargin": "bv. 22% (FY${currentYear})",
+  "fcfYield": "bv. 4.5% (TTM Q${Math.ceil((today.getMonth()+1)/3)} ${currentYear})",
+  "peRatio": "bv. 22.4x (FY+1 = FY${nextYear}E, consensus ${todayStr})",
+  "profitGrowth3y": "bv. +15% CAGR (FY${currentYear-3}-FY${currentYear})",
+  "bullCase": "• Punt 1\\n• Punt 2\\n• Punt 3",
+  "bearCase": "• Punt 1\\n• Punt 2\\n• Punt 3",
+  "aiAnalysis": "..."
+}
+\`\`\``;
+
+  navigator.clipboard.writeText(prompt).then(() => {
+    setStatus('✓ Prompt gekopieerd. Plak in Claude / Gemini / ChatGPT (liefst één met web search aan), kopieer de JSON-respons, en plak hem in het JSON-veld hieronder.', 'success');
+  }).catch(() => {
+    // Fallback: show in textarea
+    const ta = document.getElementById('m-jsonPaste');
+    ta.value = '/* PROMPT (kopieer naar je AI-chat) */\n' + prompt;
+    ta.parentElement.open = true;
+    setStatus('Kopieer de prompt hieronder en plak in je AI-chat (Claude/Gemini/ChatGPT).', '');
+  });
+}
+
+function applyJsonSnippet() {
+  const raw = document.getElementById('m-jsonPaste').value.trim();
+  if (!raw) { setStatus('Plak eerst JSON in het veld.', 'error'); return; }
+  let json;
+  try {
+    // Try to extract JSON from a markdown code fence if present
+    const m = raw.match(/```(?:json)?\s*([\s\S]*?)```/);
+    const body = m ? m[1] : raw;
+    json = JSON.parse(body);
+  } catch(e) {
+    setStatus('✗ Geen geldige JSON. Controleer accolades/quotes.', 'error');
+    return;
+  }
+  const map = {
+    description: 'm-description',
+    strategy: 'm-strategy',
+    debtRatio: 'm-debtRatio',
+    roic: 'm-roic',
+    netMargin: 'm-netMargin',
+    fcfYield: 'm-fcfYield',
+    peRatio: 'm-peRatio',
+    profitGrowth3y: 'm-profitGrowth3y',
+    bullCase: 'm-bullCase',
+    bearCase: 'm-bearCase',
+    ownCase: 'm-ownCase',
+    ownTrend: 'm-ownTrend',
+    aiAnalysis: 'm-ai',
+    name: 'm-name',
+    ticker: 'm-ticker'
+  };
+  let count = 0;
+  Object.keys(map).forEach(k => {
+    if (json[k] != null && json[k] !== '') {
+      document.getElementById(map[k]).value = json[k];
+      count++;
+    }
+  });
+  // Special: stars
+  if (typeof json.stars === 'number') setModalStars(json.stars);
+  // Special: sector
+  if (json.sector) document.getElementById('m-sector').value = json.sector;
+  setStatus(`✓ ${count} velden ingevuld vanuit JSON. Controleer en sla op.`, 'success');
+}
+
+// ============================================================
+// MODAL
+// ============================================================
+function fillSectorSelect() {
+  const sel = document.getElementById('m-sector');
+  sel.innerHTML = SECTORS.map(s => `<option value="${s.id}">${s.emoji} ${s.name}</option>`).join('');
+}
+let modalStars = 0;
+function setModalStars(n) {
+  modalStars = n;
+  document.querySelectorAll('#m-stars .star').forEach(s => {
+    s.classList.toggle('filled', parseInt(s.dataset.val) <= n);
+  });
+}
+function renderModalBuckets() {
+  const root = document.getElementById('m-buckets');
+  if (!root) return;
+  if (buckets.length === 0) {
+    root.innerHTML = `<span class="empty-hint">Nog geen buckets aangemaakt. Maak er hieronder eentje aan.</span>`;
+    return;
+  }
+  root.innerHTML = buckets.map(b => {
+    const active = editingBucketIds.includes(b.id) ? 'active' : '';
+    return `<span class="pill ${active}" data-bucket-id="${b.id}">${escapeHtml(b.emoji || '📦')} ${escapeHtml(b.name)}</span>`;
+  }).join('');
+  root.querySelectorAll('.pill').forEach(p => {
+    p.addEventListener('click', () => {
+      const bid = p.dataset.bucketId;
+      const idx = editingBucketIds.indexOf(bid);
+      if (idx >= 0) editingBucketIds.splice(idx, 1);
+      else editingBucketIds.push(bid);
+      renderModalBuckets();
+    });
+  });
+}
+
+function openModal(id) {
+  editingId = id;
+  document.getElementById('modalTitle').textContent = id ? 'Aandeel bewerken' : 'Aandeel toevoegen';
+  document.getElementById('m-jsonPaste').value = '';
+  setStatus('');
+  if (id) {
+    const stock = stocks.find(s => s.id === id);
+    document.getElementById('m-name').value = stock.name || '';
+    document.getElementById('m-ticker').value = stock.ticker || '';
+    document.getElementById('m-sector').value = stock.sector || SECTORS[0].id;
+    document.getElementById('m-description').value = stock.description || '';
+    document.getElementById('m-strategy').value = stock.strategy || '';
+    document.getElementById('m-debtRatio').value = stock.debtRatio || '';
+    document.getElementById('m-roic').value = stock.roic || '';
+    document.getElementById('m-netMargin').value = stock.netMargin || '';
+    document.getElementById('m-fcfYield').value = stock.fcfYield || '';
+    document.getElementById('m-peRatio').value = stock.peRatio || '';
+    document.getElementById('m-profitGrowth3y').value = stock.profitGrowth3y || '';
+    document.getElementById('m-bullCase').value = stock.bullCase || '';
+    document.getElementById('m-bearCase').value = stock.bearCase || '';
+    document.getElementById('m-ownCase').value = stock.ownCase || '';
+    document.getElementById('m-ownTrend').value = stock.ownTrend || '';
+    document.getElementById('m-ai').value = stock.aiAnalysis || '';
+    setModalStars(stock.stars || 0);
+    editingBucketIds = Array.isArray(stock.bucketIds) ? stock.bucketIds.slice() : [];
+  } else {
+    ['m-name','m-ticker','m-description','m-strategy','m-debtRatio','m-roic','m-netMargin','m-fcfYield','m-peRatio','m-profitGrowth3y','m-bullCase','m-bearCase','m-ownCase','m-ownTrend','m-ai']
+      .forEach(id => document.getElementById(id).value = '');
+    document.getElementById('m-sector').value = SECTORS[0].id;
+    setModalStars(0);
+    // Bij nieuw aandeel: pre-select de huidige bucket-filter (handig voor "voeg toe aan deze bucket")
+    editingBucketIds = (filterBucket !== 'all' && buckets.find(b => b.id === filterBucket)) ? [filterBucket] : [];
+  }
+  const newBucketInput = document.getElementById('m-bucketNewName');
+  if (newBucketInput) newBucketInput.value = '';
+  renderModalBuckets();
+  document.getElementById('modal').classList.add('open');
+  setTimeout(() => document.getElementById('m-name').focus(), 50);
+}
+function closeModal() {
+  document.getElementById('modal').classList.remove('open');
+  editingId = null;
+}
+function saveModal() {
+  const name = document.getElementById('m-name').value.trim();
+  if (!name) { alert('Bedrijfsnaam is verplicht'); return; }
+  const data = {
+    name,
+    ticker: document.getElementById('m-ticker').value.trim().toUpperCase(),
+    sector: document.getElementById('m-sector').value,
+    description: document.getElementById('m-description').value.trim(),
+    strategy: document.getElementById('m-strategy').value.trim(),
+    debtRatio: document.getElementById('m-debtRatio').value.trim(),
+    roic: document.getElementById('m-roic').value.trim(),
+    netMargin: document.getElementById('m-netMargin').value.trim(),
+    fcfYield: document.getElementById('m-fcfYield').value.trim(),
+    peRatio: document.getElementById('m-peRatio').value.trim(),
+    profitGrowth3y: document.getElementById('m-profitGrowth3y').value.trim(),
+    bullCase: document.getElementById('m-bullCase').value.trim(),
+    bearCase: document.getElementById('m-bearCase').value.trim(),
+    ownCase: document.getElementById('m-ownCase').value.trim(),
+    ownTrend: document.getElementById('m-ownTrend').value.trim(),
+    aiAnalysis: document.getElementById('m-ai').value.trim(),
+    stars: modalStars,
+    bucketIds: editingBucketIds.slice()
+  };
+  if (editingId) {
+    const stock = stocks.find(s => s.id === editingId);
+    // Object.assign behoudt elk veld dat niet in `data` voorkomt — dus ook
+    // toekomstige onbekende velden blijven gewoon bestaan op het object.
+    Object.assign(stock, data);
+  } else {
+    // Nieuwe stocks gaan door migrateStock zodat alle schema-defaults zijn ingevuld.
+    stocks.push(migrateStock({ id: uid(), ...data }));
+  }
+  saveData();
+  closeModal();
+  render();
+  refreshDetailIfOpen();
+}
+
+// ============================================================
+// INIT
+// ============================================================
+document.addEventListener('DOMContentLoaded', async () => {
+  loadData();
+  fillSectorSelect();
+  render();
+
+  // Try to restore cloud handle (silent — user has to interact for permission later)
+  if (isFsaSupported()) {
+    const h = await loadHandleFromDB();
+    if (h) {
+      cloudHandle = h;
+      updateSyncStatus('Cloud-bestand gekoppeld — klik "Laad uit cloud" om te synchroniseren', 'ok');
+    }
+  }
+
+  document.getElementById('addBtn').addEventListener('click', () => {
+    // Context-afhankelijk: in bucket-mode opent de stock-picker, anders het nieuw-aandeel-modal.
+    if (filterBucket !== 'all' && buckets.find(b => b.id === filterBucket)) {
+      openStockPicker(filterBucket);
+    } else {
+      openModal(null);
+    }
+  });
+  document.getElementById('addNewBtn').addEventListener('click', () => openModal(null));
+  document.getElementById('cancelBtn').addEventListener('click', closeModal);
+
+  // Bucket editor modal
+  document.getElementById('be-cancelBtn').addEventListener('click', closeBucketEditor);
+  document.getElementById('be-saveBtn').addEventListener('click', saveBucketEditor);
+  document.getElementById('bucketEditorModal').addEventListener('click', e => {
+    if (e.target.id === 'bucketEditorModal') closeBucketEditor();
+  });
+  document.getElementById('be-name').addEventListener('keydown', e => {
+    if (e.key === 'Enter') { e.preventDefault(); saveBucketEditor(); }
+  });
+
+  // Stock picker modal
+  document.getElementById('sp-cancelBtn').addEventListener('click', closeStockPicker);
+  document.getElementById('sp-saveBtn').addEventListener('click', pickerSave);
+  document.getElementById('stockPickerModal').addEventListener('click', e => {
+    if (e.target.id === 'stockPickerModal') closeStockPicker();
+  });
+  document.getElementById('sp-search').addEventListener('input', e => {
+    pickerState.search = e.target.value;
+    renderPickerList();
+  });
+  document.getElementById('sp-selectAll').addEventListener('click', pickerSelectAll);
+  document.getElementById('sp-clearSel').addEventListener('click', pickerClearSelection);
+  document.getElementById('saveBtn').addEventListener('click', saveModal);
+  document.getElementById('modal').addEventListener('click', e => {
+    if (e.target.id === 'modal') closeModal();
+  });
+  document.getElementById('m-stars').querySelectorAll('.star').forEach(s => {
+    s.addEventListener('click', () => {
+      const v = parseInt(s.dataset.val);
+      setModalStars(modalStars === v ? v - 1 : v);
+    });
+  });
+  document.getElementById('search').addEventListener('input', e => {
+    searchQuery = e.target.value;
+    render();
+  });
+
+  // Auto-fill buttons
+  document.getElementById('autofillYahoo').addEventListener('click', doYahooAutofill);
+  document.getElementById('autofillClaude').addEventListener('click', doClaudePrompt);
+  document.getElementById('applyJson').addEventListener('click', applyJsonSnippet);
+
+  // Export / Import
+  document.getElementById('exportBtn').addEventListener('click', () => {
+    const payload = buildSyncPayload();
+    const file = new Blob([JSON.stringify(payload, null, 2)], {type: 'application/json'});
+    const url = URL.createObjectURL(file);
+    const a = document.createElement('a');
+    a.href = url;
+    const date = new Date().toISOString().slice(0,10);
+    a.download = `aandelen-backup-${date}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+  });
+  document.getElementById('importBtn').addEventListener('click', () => {
+    document.getElementById('importFile').click();
+  });
+  document.getElementById('importFile').addEventListener('change', async e => {
+    const file = e.target.files[0];
+    if (file) await manualLoadFromCloud(file);
+    e.target.value = '';
+  });
+
+  // Bucket: nieuwe bucket vanuit sidebar
+  document.getElementById('bucketAddBtn').addEventListener('click', () => {
+    promptNewBucket();
+  });
+  // Bucket: nieuwe bucket vanuit modal (toevoegen + meteen koppelen aan dit aandeel)
+  const mBucketNewBtn = document.getElementById('m-bucketNewBtn');
+  const mBucketNewInput = document.getElementById('m-bucketNewName');
+  function modalCreateBucket() {
+    const name = mBucketNewInput.value.trim();
+    if (!name) return;
+    const b = createBucket(name);
+    if (b && !editingBucketIds.includes(b.id)) editingBucketIds.push(b.id);
+    mBucketNewInput.value = '';
+    renderModalBuckets();
+  }
+  mBucketNewBtn.addEventListener('click', modalCreateBucket);
+  mBucketNewInput.addEventListener('keydown', e => {
+    if (e.key === 'Enter') { e.preventDefault(); modalCreateBucket(); }
+  });
+
+  // Cloud sync buttons
+  document.getElementById('syncConnectBtn').addEventListener('click', connectCloudFile);
+  document.getElementById('syncLoadBtn').addEventListener('click', async () => {
+    if (cloudHandle && isFsaSupported()) {
+      await reloadFromCloudHandle();
+    } else {
+      document.getElementById('syncLoadFile').click();
+    }
+  });
+  document.getElementById('syncLoadFile').addEventListener('change', async e => {
+    const file = e.target.files[0];
+    if (file) await manualLoadFromCloud(file);
+    e.target.value = '';
+  });
+  document.getElementById('syncSaveBtn').addEventListener('click', manualSaveToCloud);
+
+  // Escape sluit popup → bucket-editor → stock-picker → modal → detail-view, in die volgorde.
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape') {
+      if (document.querySelector('.bucket-popup')) {
+        closeBucketPopup();
+      } else if (document.getElementById('bucketEditorModal').classList.contains('open')) {
+        closeBucketEditor();
+      } else if (document.getElementById('stockPickerModal').classList.contains('open')) {
+        closeStockPicker();
+      } else if (document.getElementById('modal').classList.contains('open')) {
+        closeModal();
+      } else if (currentDetailId) {
+        closeDetail();
+      }
+    }
+  });
+
+  // Mobile menu toggle
+  document.getElementById('menuToggle').addEventListener('click', () => {
+    document.querySelector('.sidebar').classList.toggle('collapsed');
+  });
+  // Auto-collapse sidebar on mobile after picking a filter
+  document.querySelectorAll('.sidebar').forEach(sb => {
+    sb.addEventListener('click', e => {
+      if (window.innerWidth <= 800 && e.target.closest('.nav-item')) {
+        sb.classList.add('collapsed');
+      }
+    });
+  });
+  // Start collapsed on mobile
+  if (window.innerWidth <= 800) {
+    document.querySelector('.sidebar').classList.add('collapsed');
+  }
+});
+</script>
+</body>
+</html>
